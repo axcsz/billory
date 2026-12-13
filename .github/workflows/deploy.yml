@@ -53,6 +53,13 @@ jobs:
           D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME || 'subscription-manager' }}
         run: node scripts/ensure-d1.mjs
 
+      # 可选自定义域名：在 Variables（或 Secrets）里填 CUSTOM_DOMAIN，如 sub.example.com，
+      # 部署时自动绑定到 Worker；不填就只用 workers.dev 地址。绑域名时 Token 还需 Zone 权限（见 README）。
+      - name: 写入自定义域名绑定
+        env:
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}
+        run: node scripts/apply-custom-domain.mjs
+
       # 不用单独初始化表：Worker 首次请求和定时任务都会自动建表/迁移（src/index.js 的 ensureSchema）。
       - name: 部署 Worker
         env:
