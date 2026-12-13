@@ -588,3 +588,20 @@ dialog { width: min(600px, calc(100vw - 32px)); }
   .currency-yearly { grid-column: 2; }
   .summary-next { padding: 10px 12px; font-size: 13.5px; }
 }
+
+/* 最后一轮细节打磨 (2026-12-13) */
+.item-meta { display: block; -webkit-line-clamp: none; overflow: visible; }
+.item-meta .expiry { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item { display: flex; flex-direction: column; }
+.item-top { flex: 1; }
+.item-actions { margin-top: auto; padding-top: 12px; }
+.item-price { flex-shrink: 0; }
+@media (min-width: 1440px) {
+  .wrap { max-width: 1180px; }
+  .list { gap: 16px; }
+}
+@media (max-width: 640px) {
+  .item-name { font-size: 15.5px; }
+  .item-price { font-size: 17px; }
+  .avatar { width: 42px; height: 42px; }
+}

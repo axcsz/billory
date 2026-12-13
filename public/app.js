@@ -47,9 +47,8 @@ async function api(path, options = {}) {
 }
 
 function shortDate(dateStr) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const thisYear = Number(today.slice(0, 4));
-  return y === thisYear ? `${m}月${d}日` : `${y}年${m}月${d}日`;
+  const [y, m, d] = dateStr.split("-");
+  return `${y}/${m}/${d}`;
 }
 
 function esc(s) {
@@ -128,14 +127,8 @@ function render() {
   const soonCount = active.filter((s) => s.days_left >= 0 && s.days_left <= 7).length;
   const expiredCount = active.filter((s) => s.days_left < 0).length;
   $("statSoon").textContent = soonCount;
-  // 副标题: 日期 + 最近到期的一条, 打开就知道先看哪
   const next = active.filter((s) => s.days_left >= 0).sort((x, y) => x.days_left - y.days_left)[0];
-  const [, m, d] = (today || "").split("-");
-  $("subtitle").textContent = expiredCount
-    ? `${Number(m)}月${Number(d)}日 · 有 ${expiredCount} 条已过期，先处理`
-    : next
-      ? `${Number(m)}月${Number(d)}日 · 最近到期：${next.name}，${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}`
-      : "自己的会员订阅，到期不忘续";
+  $("subtitle").textContent = "订阅账本 · 自己的会员订阅，到期不忘续";
   $("statExpired").textContent = expiredCount;
   const nextEl = $("statNext");
   nextEl.hidden = !next && !expiredCount;
@@ -158,7 +151,7 @@ function render() {
   const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
   $("statMonthly").textContent = priceText(primaryMonthly, primary);
   $("statCurrency").textContent = primary;
-  $("statYearly").textContent = `一年约 ${priceText(Math.round(primaryMonthly * 12), primary)} ${primary}`;
+  $("statYearly").textContent = `一年约 ${priceText(Math.round(primaryMonthly * 12), primary)}`;
   const others = CURRENCY_ORDER.filter((code) => code !== primary && byCurrency.get(code)?.monthly > 0);
   $("statOtherCurrencies").hidden = !others.length;
   $("statOtherCurrencies").innerHTML = others.map((code) => {
@@ -220,7 +213,7 @@ function render() {
   $("list").innerHTML = list.map((s) => {
     if (isBuyout(s)) {
       const meta = [
-        `<span class="expiry">${esc(shortDate(s.start_date))}购买</span>`,
+        `<span class="expiry">购买 ${esc(shortDate(s.start_date))}</span>`,
         [s.category ? esc(s.category) : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
       ].filter(Boolean).join("<br>");
       return `
@@ -248,7 +241,7 @@ function render() {
       : s.days_left < 0 ? "expired"
       : s.days_left <= 7 ? "soon" : "";
     const meta = [
-      `<span class="expiry">${esc(shortDate(s.expiry_date))}到期</span>`,
+      `<span class="expiry">到期 ${esc(shortDate(s.expiry_date))}</span>`,
       [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "未开自动续费", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
     ].filter(Boolean).join("<br>");
     const pct = cycleProgress(s);
