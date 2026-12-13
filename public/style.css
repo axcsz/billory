@@ -605,3 +605,7 @@ dialog { width: min(600px, calc(100vw - 32px)); }
   .item-price { font-size: 17px; }
   .avatar { width: 42px; height: 42px; }
 }
+/* 统计右侧小卡拉满高度, 不留空档 */
+.summary-main { align-items: stretch; }
+.summary-grid { height: 100%; }
+.summary .stat { justify-content: center; }
