@@ -116,7 +116,7 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 .btn:disabled { opacity: .55; cursor: default; transform: none; }
 @media (hover: hover) {
   .btn:hover { border-color: var(--text); }
-  .btn.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); border-color: transparent; }
+  .btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
   .btn.urgent:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
   .btn.danger-text:hover { border-color: var(--danger); }
   .tabs button:hover { border-color: var(--text); color: var(--text); }
@@ -475,3 +475,79 @@ html[data-layout="compact"] .item-actions .btn { min-height: 36px; padding: 6px 
 .theme-option:focus { outline: none; }
 #themeDialog { padding-bottom: 18px; }
 .progress { background: color-mix(in srgb, var(--border) 55%, transparent); }
+
+/* ---- UI/UX 优化 (2026-12-13): 简洁现代 SaaS, 一套骨架三主题自由组合 ---- */
+h1, .stat-num, dialog h2, .item-price { font-family: inherit; letter-spacing: -.01em; }
+h1 { font-size: 24px; font-weight: 700; }
+.wrap { max-width: 960px; padding-top: 24px; }
+.topbar { border-bottom: none; padding-bottom: 0; margin-bottom: 18px; }
+
+/* 首页统计: 月均 hero 在左, 次级数在右, 分类支出在下 */
+.summary {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 20px 22px 16px; margin-bottom: 16px;
+}
+.summary-main { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; align-items: start; }
+.summary-hero { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hero-num { font-size: 36px; font-weight: 750; line-height: 1.15; }
+.summary-note { margin: 2px 0 0; }
+.summary-note #statOtherCurrencies { margin-left: 8px; }
+.summary-next { margin: 10px 0 0; font-size: 13.5px; font-weight: 600; color: var(--accent-text); }
+.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.summary .stat {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px;
+  background: color-mix(in srgb, var(--bg) 65%, var(--card));
+  border: 1px solid var(--border); border-radius: var(--radius-control);
+}
+.summary .stat .stat-num { font-size: 22px; }
+.category-wrap { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.category-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.category-bars { margin-top: 0; padding-top: 0; border-top: none; }
+.cat-name { width: 64px; }
+
+/* 订阅卡片: 名称/价格/到期突出, 次要操作收进更多菜单 */
+.item { padding: 16px 18px; }
+.item-name { font-size: 16.5px; font-weight: 650; }
+.item-price { font-size: 20px; font-weight: 700; }
+.item-meta .expiry { font-size: 13.5px; }
+.item-actions { border-top: none; margin-top: 12px; padding-top: 0; justify-content: flex-end; }
+.item-actions .btn { border-radius: var(--radius-control); min-height: 40px; }
+.more-wrap { position: relative; display: inline-flex; }
+.more-menu {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20;
+  display: flex; flex-direction: column; min-width: 128px; padding: 6px;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-control);
+  box-shadow: 0 12px 32px -12px rgba(0,0,0,.28);
+}
+.more-menu[hidden] { display: none; }
+.more-menu button {
+  min-height: 40px; padding: 8px 12px; border: none; border-radius: 8px;
+  background: transparent; color: var(--text); font-size: 14px; text-align: left; cursor: pointer;
+}
+.more-menu button:hover { background: color-mix(in srgb, var(--bg) 70%, var(--card)); }
+.more-menu button.danger-text { color: var(--danger); }
+
+/* 表单与设置分组 */
+.form-group, .settings-group { margin: 20px 0 4px; }
+.form-group > h3, .settings-group > h3 {
+  margin: 0 0 4px; padding: 0 0 8px; border-bottom: 1px solid var(--border);
+  font-size: 14px; font-weight: 700; color: var(--text);
+}
+.appearance-group { margin: 14px 0 4px; }
+.appearance-group h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.theme-grid { margin: 0; }
+dialog { width: min(600px, calc(100vw - 32px)); }
+.btn { border-radius: var(--radius-control); }
+#addBtn, .toolbar input, .tabs button { border-radius: 999px; }
+
+/* 响应式 */
+@media (max-width: 640px) {
+  .wrap { padding: 18px 14px calc(48px + env(safe-area-inset-bottom)); }
+  .summary { padding: 16px 16px 14px; }
+  .summary-main { grid-template-columns: 1fr; gap: 14px; }
+  .hero-num { font-size: 30px; }
+  .summary .stat { padding: 10px 12px; }
+  .summary .stat .stat-num { font-size: 19px; }
+  .item { padding: 14px 14px; }
+  .cat-name { width: 52px; }
+}

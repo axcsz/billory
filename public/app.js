@@ -137,6 +137,11 @@ function render() {
       ? `${Number(m)}月${Number(d)}日 · 最近到期：${next.name}，${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}`
       : "自己的会员订阅，到期不忘续";
   $("statExpired").textContent = expiredCount;
+  const nextEl = $("statNext");
+  nextEl.hidden = !next && !expiredCount;
+  nextEl.textContent = expiredCount
+    ? `有 ${expiredCount} 条已过期，优先处理`
+    : next ? `最近到期：${next.name} · ${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}（${shortDate(next.expiry_date)}）` : "";
   $("statSoon").closest(".stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".stat").classList.toggle("zero", expiredCount === 0);
   // 按币种分别算月费，绝不混加（不做汇率换算）；主数字优先人民币，没有人民币订阅时用条数最多的币种
@@ -167,11 +172,12 @@ function render() {
     catMap.set(key, (catMap.get(key) || 0) + s.monthly_cost);
   }
   const cats = [...catMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5);
-  $("categoryBars").hidden = cats.length < 2;
+  $("categoryWrap").hidden = cats.length < 2;
   if (cats.length >= 2) {
     const max = cats[0][1];
+    const total = cats.reduce((sum, [, val]) => sum + val, 0);
     $("categoryBars").innerHTML = cats.map(([name, val]) =>
-      `<div class="cat-row"><span class="cat-name">${esc(name)}</span><span class="cat-bar"><span style="transform:scaleX(${Math.max(val / max, 0.03)})"></span></span><span class="cat-val">${esc(priceText(val, primary))}/月</span></div>`
+      `<div class="cat-row"><span class="cat-name">${esc(name)}</span><span class="cat-bar"><span style="transform:scaleX(${Math.max(val / max, 0.03)})"></span></span><span class="cat-val">${esc(priceText(val, primary))}/月 · ${Math.round(val / total * 100)}%</span></div>`
     ).join("");
   }
 
@@ -228,7 +234,12 @@ function render() {
         </div>
         <div class="item-actions">
           <button class="btn edit-wide" data-action="edit" data-id="${s.id}">编辑</button>
-          <button class="btn ghost danger-text" data-action="delete" data-id="${s.id}">删除</button>
+          <span class="more-wrap">
+            <button class="btn ghost more-btn" type="button" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.name)} 的更多操作">更多</button>
+            <span class="more-menu" role="menu" hidden>
+              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${s.id}">删除</button>
+            </span>
+          </span>
         </div>
       </article>`;
     }
@@ -257,9 +268,14 @@ function render() {
           ${s.status === "active"
             ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${s.id}">续费</button>`
             : `<button class="btn primary" data-action="resume" data-id="${s.id}">恢复</button>`}
-          <button class="btn" data-action="edit" data-id="${s.id}">编辑</button>
-          ${s.status === "active" ? `<button class="btn ghost" data-action="cancel" data-id="${s.id}">停订</button>` : ""}
-          <button class="btn ghost danger-text" data-action="delete" data-id="${s.id}">删除</button>
+          <span class="more-wrap">
+            <button class="btn ghost more-btn" type="button" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.name)} 的更多操作">更多</button>
+            <span class="more-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-action="edit" data-id="${s.id}">编辑</button>
+              ${s.status === "active" ? `<button type="button" role="menuitem" data-action="cancel" data-id="${s.id}">停订</button>` : ""}
+              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${s.id}">删除</button>
+            </span>
+          </span>
         </div>
       </article>`;
   }).join("");
@@ -407,6 +423,7 @@ function syncTypeFields() {
   const buyout = formType() === "buyout";
   for (const id of ["cycleLabel", "expiryLabel", "reminderLabel", "autoRenewLabel"]) $(id).hidden = buyout;
   $("startLabel").textContent = buyout ? "购买日期 *" : "订阅开始日 *";
+  $("cycleGroupTitle").textContent = buyout ? "购买信息" : "订阅周期";
   const editing = !!$("fId").value;
   $("editTitle").textContent = (editing ? "编辑" : "添加") + (buyout ? "买断" : "订阅");
 }
@@ -613,11 +630,33 @@ $("editForm").addEventListener("submit", async (e) => {
   }
 });
 
+function closeMoreMenus(except) {
+  document.querySelectorAll(".more-menu:not([hidden])").forEach((menu) => {
+    if (menu === except) return;
+    menu.hidden = true;
+    menu.closest(".more-wrap")?.querySelector("[data-more]")?.setAttribute("aria-expanded", "false");
+  });
+}
+document.addEventListener("click", (e) => {
+  const moreBtn = e.target.closest("[data-more]");
+  if (moreBtn) {
+    const menu = moreBtn.closest(".more-wrap").querySelector(".more-menu");
+    const open = menu.hidden;
+    closeMoreMenus(menu);
+    menu.hidden = !open;
+    moreBtn.setAttribute("aria-expanded", String(open));
+    return;
+  }
+  if (!e.target.closest(".more-menu")) closeMoreMenus();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMoreMenus(); });
+
 $("list").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn || btn.disabled) return;
   const sub = subscriptions.find((s) => String(s.id) === btn.dataset.id);
   if (!sub) return;
+  closeMoreMenus();
   btn.disabled = true;
   try {
     if (btn.dataset.action === "edit") {
@@ -703,7 +742,7 @@ function refreshSecretHints(notify) {
   });
 }
 
-$("settingsBtn").addEventListener("click", async () => {
+async function openSettings() {
   let data;
   try {
     data = await api("/api/settings");
@@ -725,8 +764,10 @@ $("settingsBtn").addEventListener("click", async () => {
   refreshSecretHints(data.notify);
   $("settingsNotice").hidden = true;
   syncChannelFields();
+  markActive();
   $("settingsDialog").showModal();
-});
+}
+$("settingsBtn").addEventListener("click", openSettings);
 
 $("settingsClose").addEventListener("click", () => $("settingsDialog").close());
 
@@ -922,5 +963,4 @@ $("modeSeg").addEventListener("click", (e) => {
 systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") resolveMode(); });
 resolveMode();
 markActive();
-$("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
-$("themeClose").addEventListener("click", () => $("themeDialog").close());
+$("themeBtn").addEventListener("click", openSettings);

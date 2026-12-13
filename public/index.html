@@ -26,7 +26,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <p class="subtitle" id="subtitle">订阅账本 · 自己的会员订阅，到期不忘续</p>
       </div>
       <div class="top-actions" id="topActions" hidden>
-        <button class="btn ghost" id="themeBtn" type="button" aria-haspopup="true">主题</button>
+        <button class="btn ghost" id="themeBtn" type="button">外观</button>
         <button class="btn ghost" id="settingsBtn" type="button">设置</button>
         <button class="btn ghost" id="logoutBtn" type="button">退出</button>
       </div>
@@ -49,15 +49,23 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
 
     <section id="appSection" hidden>
       <section class="summary" aria-label="订阅概览">
-        <div class="summary-grid">
-          <div class="stat"><span class="stat-label">折合每月</span><span class="stat-num" id="statMonthly">¥0</span></div>
-          <div class="stat"><span class="stat-label">订阅中</span><span class="stat-num" id="statActive">0</span></div>
-          <div class="stat warn"><span class="stat-label">7 天内到期</span><span class="stat-num" id="statSoon">0</span></div>
-          <div class="stat danger"><span class="stat-label">已过期</span><span class="stat-num" id="statExpired">0</span></div>
+        <div class="summary-main">
+          <div class="summary-hero">
+            <span class="stat-label">折合每月支出</span>
+            <span class="stat-num hero-num" id="statMonthly">¥0</span>
+            <p class="summary-note"><span id="statYearly">一年约 ¥0</span><span id="statOtherCurrencies" hidden></span></p>
+            <p class="summary-next" id="statNext" hidden></p>
+          </div>
+          <div class="summary-grid">
+            <div class="stat"><span class="stat-label">订阅中</span><span class="stat-num" id="statActive">0</span></div>
+            <div class="stat warn"><span class="stat-label">7 天内到期</span><span class="stat-num" id="statSoon">0</span></div>
+            <div class="stat danger"><span class="stat-label">已过期</span><span class="stat-num" id="statExpired">0</span></div>
+          </div>
         </div>
-        <p class="summary-note" id="statYearly">一年约 ¥0</p>
-        <p class="summary-note" id="statOtherCurrencies" hidden></p>
-        <div class="category-bars" id="categoryBars" hidden></div>
+        <div class="category-wrap" id="categoryWrap" hidden>
+          <h3 class="category-title">分类支出</h3>
+          <div class="category-bars" id="categoryBars"></div>
+        </div>
       </section>
 
       <div class="toolbar">
@@ -88,6 +96,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     <form id="editForm" method="dialog" novalidate>
       <h2 id="editTitle">添加订阅</h2>
       <input type="hidden" id="fId">
+      <section class="form-group"><h3>基本信息</h3>
       <label>软件名字 *
         <input id="fName" name="name" required maxlength="100" placeholder="比如：爱奇艺、网易云音乐、iCloud" autocomplete="off" aria-describedby="nameError">
         <span class="field-error" id="nameError" hidden></span>
@@ -125,6 +134,8 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <label id="customCategoryLabel" hidden>自定义分类
         <input id="fCategoryCustom" name="category_custom" maxlength="50" placeholder="填你自己的分类名" autocomplete="off">
       </label>
+      </section>
+      <section class="form-group"><h3 id="cycleGroupTitle">订阅周期</h3>
       <div class="grid2">
         <label><span id="startLabel">订阅开始日 *</span>
           <input id="fStart" name="start_date" type="date" required autocomplete="off">
@@ -143,18 +154,18 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <input id="fExpiry" name="expiry_date" type="date" required autocomplete="off" aria-describedby="expiryError">
         <span class="field-error" id="expiryError" hidden></span>
       </label>
-      <div class="grid2">
-        <label id="reminderLabel">提前提醒（天，逗号分隔）
-          <input id="fReminder" name="reminder_days" inputmode="numeric" placeholder="7,3,1,0（留空 = 不提醒）" autocomplete="off" spellcheck="false" aria-describedby="reminderError">
-          <span class="field-error" id="reminderError" hidden></span>
-        </label>
-        <label>支付方式
-          <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝 / 苹果…" autocomplete="off">
-        </label>
-      </div>
+      <label id="reminderLabel">提前提醒（天，逗号分隔）
+        <input id="fReminder" name="reminder_days" inputmode="numeric" placeholder="7,3,1,0（留空 = 不提醒）" autocomplete="off" spellcheck="false" aria-describedby="reminderError">
+        <span class="field-error" id="reminderError" hidden></span>
+      </label>
       <label class="check" id="autoRenewLabel">
         <input type="checkbox" id="fAutoRenew" name="auto_renew" autocomplete="off">
         已开自动续费（提醒时会提示将自动扣款）
+      </label>
+      </section>
+      <section class="form-group"><h3>更多信息</h3>
+      <label>支付方式
+        <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝 / 苹果…" autocomplete="off">
       </label>
       <label>官网域名（用来显示 app 图标，可选）
         <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="常见 app 不用填会自动识别；识别不到时填如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
@@ -163,6 +174,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <label>备注
         <input id="fNotes" name="notes" maxlength="500" placeholder="可选" autocomplete="off">
       </label>
+      </section>
       <p class="error" id="editError" role="alert" hidden></p>
       <div class="dialog-actions sticky">
         <button class="btn ghost" type="button" id="editCancel">取消</button>
@@ -174,7 +186,12 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <form id="settingsForm" method="dialog">
       <h2 id="settingsTitle">设置</h2>
-      <h3>到期提醒渠道</h3>
+      <section class="settings-group" id="appearanceGroup"><h3>外观</h3>
+        <div class="appearance-group"><h4>外观主题</h4><div class="theme-grid" id="themeGrid"></div></div>
+        <div class="appearance-group"><h4>列表布局</h4><div class="seg" id="layoutSeg"></div></div>
+        <div class="appearance-group"><h4>色彩模式</h4><div class="seg" id="modeSeg"></div></div>
+      </section>
+      <section class="settings-group"><h3>通知</h3>
       <label>渠道
         <select id="sChannel" name="channel">
           <option value="none">不推送（只在页面里看）</option>
@@ -185,7 +202,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <option value="webhook">通用 Webhook</option>
         </select>
       </label>
-      <label>每天推送时间（北京时间）
+      <label data-channel-field="serverchan pushplus wecom telegram webhook">每天推送时间（北京时间）
         <input type="time" id="sNotifyTime" name="notify_time" step="300" value="09:00">
       </label>
       <label data-channel-field="serverchan">Server酱 SendKey
@@ -220,12 +237,13 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         </label>
       </div>
       <p class="muted small">已保存的密钥不会回显，留空表示不修改；填错了点「清除已保存的…」删掉再重填。企业微信和通用 Webhook 的地址分开保存，切换渠道不会串。每天到上面设定的时间自动检查并汇总发送一条提醒（5 分钟一档）。</p>
-      <div class="dialog-actions left">
+      <div class="dialog-actions left" data-channel-field="serverchan pushplus wecom telegram webhook">
         <button class="btn" type="button" id="testNotifyBtn">保存并发送测试提醒（会先保存设置）</button>
         <button class="btn" type="button" id="runRemindersBtn">保存并立即检查到期</button>
       </div>
+      </section>
 
-      <h3>数据</h3>
+      <section class="settings-group"><h3>数据</h3>
       <div class="dialog-actions left">
         <button class="btn" type="button" id="exportBtn">导出备份</button>
         <label class="btn file-btn">导入备份
@@ -233,7 +251,8 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         </label>
       </div>
 
-      <h3>修改密码</h3>
+      </section>
+      <section class="settings-group"><h3>安全</h3>
       <div class="grid2">
         <label>当前密码
           <input type="password" id="sCurrentPassword" name="current_password" autocomplete="current-password">
@@ -245,6 +264,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <div class="dialog-actions left">
         <button class="btn" type="button" id="changePasswordBtn">修改密码</button>
       </div>
+      </section>
 
       <p class="notice" id="settingsNotice" role="status" hidden></p>
       <div class="dialog-actions sticky">
@@ -264,12 +284,5 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="/app.js"></script>
-<dialog id="themeDialog" aria-labelledby="themeTitle">
-    <h2 id="themeTitle">外观</h2>
-    <div class="appearance-group"><h3>外观主题</h3><div class="theme-grid" id="themeGrid"></div></div>
-    <div class="appearance-group"><h3>列表布局</h3><div class="seg" id="layoutSeg"></div></div>
-    <div class="appearance-group"><h3>色彩模式</h3><div class="seg" id="modeSeg"></div></div>
-    <div class="dialog-actions"><button class="btn" type="button" id="themeClose">关闭</button></div>
-  </dialog>
 </body>
 </html>
