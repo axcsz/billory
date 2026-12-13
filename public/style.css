@@ -730,3 +730,18 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 /* 币种下拉固定在左列右端, 金额变化不推移 */
 .hero-amount { display: flex; justify-content: space-between; width: 100%; }
 .currency-pill { flex: none; }
+
+/* 胶囊平分对齐最近到期; 下拉与胶囊同一排; 一年约同最近到期框设计 */
+.summary-side { padding-top: 26px; }
+.mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 0; }
+.mini-stat { justify-content: center; height: 42px; box-sizing: border-box; }
+.currency-pill { height: 42px; box-sizing: border-box; }
+.hero-amount { min-height: 42px; }
+.summary-yearly {
+  display: flex; align-items: center; margin-top: 12px; padding: 12px 14px; min-height: 49px; box-sizing: border-box;
+  background: color-mix(in srgb, var(--bg) 65%, var(--card));
+  border: 1px solid var(--border); border-radius: var(--radius-control);
+  font-size: 14px; font-weight: 600; color: var(--text);
+}
+.summary-side .summary-next { margin-top: 12px; min-height: 49px; box-sizing: border-box; }
+@media (max-width: 860px) { .summary-side { padding-top: 0; } }
