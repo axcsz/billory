@@ -777,3 +777,6 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .progress-row { margin-top: 7px; }
 .chart-value { fill: var(--text); font-size: 12px; font-weight: 650; }
 html[data-mode="dark"] .avatar { background: color-mix(in srgb, var(--avatar-bg, var(--grey-bg)) 38%, var(--card)); }
+
+/* 搜索框选中不加外框, 只加深边框 */
+.toolbar input:focus, .toolbar input:focus-visible { outline: none; box-shadow: none; border-color: var(--primary); }
