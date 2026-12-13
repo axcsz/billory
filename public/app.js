@@ -168,11 +168,28 @@ function render() {
   const cats = [...catMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5);
   $("categoryWrap").hidden = cats.length < 2;
   if (cats.length >= 2) {
-    const max = cats[0][1];
+    // 环形图: 纯 SVG 无依赖, 只算主币种占比不混币种; 低饱和配色浅深通用
+    const CAT_COLORS = ["#4c8a6d", "#7a9cc4", "#c49a6c", "#b07a8a", "#8a8fb0"];
     const total = cats.reduce((sum, [, val]) => sum + val, 0);
-    $("categoryBars").innerHTML = cats.map(([name, val]) =>
-      `<div class="cat-row"><span class="cat-name">${esc(name)}</span><span class="cat-bar"><span style="transform:scaleX(${Math.max(val / max, 0.03)})"></span></span><span class="cat-val">${esc(priceText(val, primary))}/月 · ${Math.round(val / total * 100)}%</span></div>`
+    const R = 52, CIRC = 2 * Math.PI * R;
+    let offset = 0;
+    const segments = cats.map(([name, val], i) => {
+      const frac = val / total;
+      const seg = `<circle class="donut-seg" data-cat="${i}" cx="70" cy="70" r="${R}" fill="none" stroke="${CAT_COLORS[i]}" stroke-width="18" stroke-dasharray="${Math.max(frac * CIRC - 2, 0)} ${CIRC}" stroke-dashoffset="${-offset * CIRC}" transform="rotate(-90 70 70)"><title>${esc(name)}：${esc(priceText(val, primary))}/月 · ${Math.round(frac * 100)}%</title></circle>`;
+      offset += frac;
+      return seg;
+    }).join("");
+    const legend = cats.map(([name, val], i) =>
+      `<div class="donut-row" data-cat="${i}" title="${esc(name)}：${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · ${Math.round(val / total * 100)}%"><span class="donut-dot" style="background:${CAT_COLORS[i]}"></span><span class="donut-name">${esc(name)}</span><span class="donut-val">${esc(priceText(val, primary))}/月</span><span class="donut-pct">${Math.round(val / total * 100)}%</span></div>`
     ).join("");
+    $("categoryBars").innerHTML = `
+      <div class="donut-wrap">
+        <div class="donut-chart">
+          <svg viewBox="0 0 140 140" role="img" aria-label="分类支出环形图">${segments}</svg>
+          <div class="donut-center"><span class="donut-total">${esc(priceText(total, primary))}</span><span class="donut-cur">${primary} / 月</span></div>
+        </div>
+        <div class="donut-legend">${legend}</div>
+      </div>`;
   }
 
   const keyword = $("searchInput").value.trim().toLowerCase();
