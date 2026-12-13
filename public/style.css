@@ -395,3 +395,8 @@ dialog::backdrop { background: rgba(23,20,16,.48); backdrop-filter: blur(2px); }
 .cat-val { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (min-width: 1440px) { .list { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 560px) { .item-price { font-size: 18px; } }
+@media (max-width: 560px) {
+  .topbar { flex-wrap: nowrap; }
+  .top-actions .btn { padding: 8px 13px; font-size: 14px; }
+  .subtitle { font-size: 13px; }
+}
