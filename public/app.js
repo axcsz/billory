@@ -5,6 +5,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 let subscriptions = [];
+let currencyExpanded = false;
 let today = "";
 let filter = "all";
 let initialized = true;
@@ -136,8 +137,8 @@ function render() {
   nextEl.innerHTML = expiredCount
     ? `${calIcon}<span class="next-text">有 ${expiredCount} 条订阅已过期</span><span class="badge danger">优先处理</span>`
     : next ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>` : "";
-  $("statSoon").closest(".stat").classList.toggle("zero", soonCount === 0);
-  $("statExpired").closest(".stat").classList.toggle("zero", expiredCount === 0);
+  $("statSoon").closest(".mini-stat").classList.toggle("zero", soonCount === 0);
+  $("statExpired").closest(".mini-stat").classList.toggle("zero", expiredCount === 0);
   // 按币种分别算月费，绝不混加（不做汇率换算）；主数字优先人民币，没有人民币订阅时用条数最多的币种
   const byCurrency = new Map();
   for (const s of active) {
@@ -153,11 +154,16 @@ function render() {
   $("statCurrency").textContent = primary;
   $("statYearly").textContent = `一年约 ${priceText(Math.round(primaryMonthly * 12), primary)}`;
   const others = CURRENCY_ORDER.filter((code) => code !== primary && byCurrency.get(code)?.monthly > 0);
+  const CURRENCY_SHOW = 3;
+  const shown = currencyExpanded ? others : others.slice(0, CURRENCY_SHOW);
   $("statOtherCurrencies").hidden = !others.length;
-  $("statOtherCurrencies").innerHTML = others.map((code) => {
+  $("statOtherCurrencies").innerHTML = shown.map((code) => {
     const monthly = byCurrency.get(code).monthly;
     return `<div class="currency-row"><span class="currency-code">${code}</span><span class="currency-monthly">${esc(priceText(monthly, code))}/月</span><span class="currency-yearly">一年约 ${esc(priceText(Math.round(monthly * 12), code))}</span></div>`;
   }).join("");
+  const toggle = $("currencyToggle");
+  toggle.hidden = others.length <= CURRENCY_SHOW;
+  toggle.textContent = currencyExpanded ? "收起" : `展开全部 ${others.length} 种币种`;
 
   const catMap = new Map();
   for (const s of active) {
@@ -987,3 +993,5 @@ resolveMode();
 markActive();
 $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
+
+$("currencyToggle").addEventListener("click", () => { currencyExpanded = !currencyExpanded; render(); });
