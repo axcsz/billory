@@ -694,3 +694,12 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .summary-side .currency-rows { margin-top: 0; }
 .currency-toggle { margin-top: 8px; background: none; border: none; color: var(--accent, var(--muted)); font-size: 13px; cursor: pointer; padding: 4px 2px; }
 .currency-toggle:hover { text-decoration: underline; }
+
+/* 最近到期移到左侧小胶囊下; 外币行月/年两列定宽右对齐 */
+.summary-hero .summary-next { margin-top: 12px; }
+.currency-row { display: grid; grid-template-columns: auto 1fr 150px; align-items: center; gap: 14px; }
+.currency-monthly { text-align: right; font-variant-numeric: tabular-nums; }
+.currency-yearly { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .currency-row { grid-template-columns: auto 1fr auto; gap: 10px; }
+}
