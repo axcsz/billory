@@ -780,3 +780,10 @@ html[data-mode="dark"] .avatar { background: color-mix(in srgb, var(--avatar-bg,
 
 /* 搜索框选中不加外框, 只加深边框 */
 .toolbar input:focus, .toolbar input:focus-visible { outline: none; box-shadow: none; border-color: var(--primary); }
+
+/* 所有输入框/下拉选中不加外框 */
+label input:focus, label select:focus, label textarea:focus,
+label input:focus-visible, label select:focus-visible, label textarea:focus-visible,
+.currency-pill:focus, .currency-pill:focus-visible {
+  outline: none; box-shadow: none; border-color: var(--primary);
+}
