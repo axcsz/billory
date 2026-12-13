@@ -826,3 +826,12 @@ label.check input:focus-visible, .file-btn:focus-within, .type-switch label:focu
   .item-actions { margin-top: 6px; padding-top: 6px; }
   .item-actions .btn { min-height: 36px; padding: 5px 16px; }
 }
+
+/* 卡片美化: 信息一行, 操作贴近内容, 去大空白 */
+.item-top { margin-bottom: 2px; }
+.item-actions { margin-top: 4px; padding-top: 4px; }
+.item-meta { line-height: 1.55; }
+@media (max-width: 640px) {
+  .item { padding: 12px 14px 12px; }
+  .item-actions { margin-top: 2px; padding-top: 2px; }
+}

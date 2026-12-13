@@ -241,7 +241,7 @@ function render() {
       const meta = [
         `<span class="expiry">购买 ${esc(shortDate(s.start_date))}</span>`,
         [s.category ? esc(s.category) : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
-      ].filter(Boolean).join("<br>");
+      ].filter(Boolean).join(" · ");
       return `
       <article class="item buyout">
         <div class="item-top">
@@ -269,7 +269,7 @@ function render() {
     const meta = [
       `<span class="expiry">到期 ${esc(shortDate(s.expiry_date))}</span>`,
       [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
-    ].filter(Boolean).join("<br>");
+    ].filter(Boolean).join(" · ");
     const pct = cycleProgress(s);
     return `
       <article class="item ${cls}">
