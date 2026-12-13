@@ -28,13 +28,10 @@
 
 ### 第 1 步：拿到 Cloudflare API Token 和 Account ID
 
-1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，右上角头像 → **My Profile** → **API Tokens** → **Create Token** → **Create Custom Token**。
-2. 权限加这三条（都是 Account 级别）：
-   - **Workers Scripts** → **Edit**
+1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，右上角头像 → **My Profile** → **API Tokens** → **Create Token**，在模板里选 **Edit Cloudflare Workers** → **Use template**。Workers 部署需要的权限（Workers Scripts、Workers Routes 等）模板里都有。
+2. 模板里没有数据库权限，手动加一条 Account 级别权限：
    - **D1** → **Edit**
-   - **Account Settings** → **Read**
-3. 想绑自己的域名（第 3 步填 `CUSTOM_DOMAIN`）的话，再加两条 Zone 级别权限：
-   - **Workers Routes** → **Edit**
+3. 想绑自己的域名（第 3 步填 `CUSTOM_DOMAIN`）的话，再加一条 Zone 级别权限：
    - **DNS** → **Edit**
 
    Zone Resources 选 **Include → 你的域名**。不绑域名可以不加。
