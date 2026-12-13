@@ -650,3 +650,10 @@ dialog { width: min(600px, calc(100vw - 32px)); }
   .donut-wrap { flex-direction: column; gap: 14px; }
   .donut-legend { width: 100%; }
 }
+
+/* 借同类项目细节 (Wallos/SubTrackr): 倒计时徽标醒目, 临期/过期卡片整框标色+淡底 */
+.badge { font-size: 12px; padding: 3px 10px; font-weight: 700; }
+.badge.warn { border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
+.badge.danger { border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
+.item.soon { border-color: color-mix(in srgb, var(--warn) 65%, var(--border)); background: color-mix(in srgb, var(--warn-bg) 28%, var(--card)); }
+.item.expired { border-color: color-mix(in srgb, var(--danger) 65%, var(--border)); background: color-mix(in srgb, var(--danger-bg) 28%, var(--card)); }
