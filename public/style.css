@@ -703,3 +703,7 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 @media (max-width: 640px) {
   .currency-row { grid-template-columns: auto 1fr auto; gap: 10px; }
 }
+
+/* 费用卡左右等宽, 最近到期框与下方支出趋势卡对齐 */
+.summary-main { grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 860px) { .summary-main { grid-template-columns: 1fr; } }
