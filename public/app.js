@@ -866,39 +866,63 @@ init().catch((err) => {
   $("authError").hidden = false;
 });
 
-// ---- 主题切换 (2026-12-13): 账本/清爽/深色/暖色/极简/紧凑, 存在本机浏览器 ----
+// ---- 外观三维度 (2026-12-13): 主题(配色) x 布局(舒适/紧凑) x 色彩模式(浅/深/跟随系统), 存本机浏览器 ----
+// 内联脚本已按存的选择设好 data-theme/data-layout/data-color-mode/data-mode 防闪, 这里只管弹窗与切换
 const THEMES = [
   ["ledger", "账本纸面", "#f3f4ee", "#20211c"],
   ["fresh", "清爽现代", "#f6f8f6", "#0e7a4d"],
   ["dark", "深色高级", "#17181c", "#e0a458"],
   ["warm", "活泼暖色", "#fdf6ec", "#c74524"],
   ["mono", "极简黑白", "#f7f7f7", "#111111"],
-  ["compact", "紧凑列表", "#f4f5f7", "#3457d5"],
 ];
-function applyTheme(name, save = true) {
-  if (!THEMES.some(([k]) => k === name)) name = "ledger";
-  document.documentElement.dataset.theme = name;
-  // 只有用户点了主题才存：首次打开把默认写进 localStorage，会冒充用户选择，
-  // 之后系统深浅切换就再也跟不上了
-  if (save) { try { localStorage.setItem("sm-theme", name); } catch {} }
-  document.querySelectorAll(".theme-option").forEach((el) =>
-    el.classList.toggle("active", el.dataset.theme === name));
+const LAYOUTS = [["comfortable", "舒适卡片"], ["compact", "紧凑列表"]];
+const MODES = [["light", "浅色"], ["dark", "深色"], ["system", "跟随系统"]];
+const rootEl = document.documentElement;
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function resolveMode() {
+  rootEl.dataset.mode = rootEl.dataset.colorMode === "system"
+    ? (systemDark.matches ? "dark" : "light") : rootEl.dataset.colorMode;
 }
+function markActive() {
+  document.querySelectorAll(".theme-option").forEach((el) =>
+    el.classList.toggle("active", el.dataset.theme === rootEl.dataset.theme));
+  document.querySelectorAll("#layoutSeg button").forEach((el) =>
+    el.classList.toggle("active", el.dataset.value === rootEl.dataset.layout));
+  document.querySelectorAll("#modeSeg button").forEach((el) =>
+    el.classList.toggle("active", el.dataset.value === rootEl.dataset.colorMode));
+}
+function saveAppearance(key, value) { try { localStorage.setItem(key, value); } catch {} }
 $("themeGrid").innerHTML = THEMES.map(([key, label, bg, fg]) =>
   `<button type="button" class="theme-option" data-theme="${key}">
      <span class="theme-swatch" style="background:${bg}"><span style="background:${fg}"></span></span>${label}
    </button>`).join("");
+$("layoutSeg").innerHTML = LAYOUTS.map(([v, label]) =>
+  `<button type="button" data-value="${v}">${label}</button>`).join("");
+$("modeSeg").innerHTML = MODES.map(([v, label]) =>
+  `<button type="button" data-value="${v}">${label}</button>`).join("");
 $("themeGrid").addEventListener("click", (e) => {
   const btn = e.target.closest(".theme-option");
-  if (btn) { applyTheme(btn.dataset.theme); btn.blur(); }
+  if (!btn) return;
+  rootEl.dataset.theme = btn.dataset.theme;
+  saveAppearance("sm-theme", btn.dataset.theme);
+  markActive(); btn.blur();
 });
-$("themeBtn").addEventListener("click", () => $("themeDialog").showModal());
+$("layoutSeg").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  rootEl.dataset.layout = btn.dataset.value;
+  saveAppearance("sm-layout", btn.dataset.value);
+  markActive(); btn.blur();
+});
+$("modeSeg").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  rootEl.dataset.colorMode = btn.dataset.value;
+  saveAppearance("sm-color-mode", btn.dataset.value);
+  resolveMode(); markActive(); btn.blur();
+});
+systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") resolveMode(); });
+resolveMode();
+markActive();
+$("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
-// 存过主题（内联脚本已把 data-theme 设好）就按存的来；没存过不设 data-theme，
-// 默认账本跟随系统深浅（CSS 里深色媒体查询只对无 data-theme 生效），
-// 主题弹窗里先把「账本纸面」标成当前项，但不写 localStorage
-if (document.documentElement.dataset.theme) {
-  applyTheme(document.documentElement.dataset.theme, false);
-} else {
-  document.querySelector('.theme-option[data-theme="ledger"]')?.classList.add("active");
-}

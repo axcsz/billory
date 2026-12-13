@@ -414,29 +414,38 @@ dialog::backdrop { background: rgba(23,20,16,.48); backdrop-filter: blur(2px); }
 .theme-swatch { width: 44px; height: 32px; border-radius: 8px; border: 1px solid var(--border); display: flex; align-items: flex-end; padding: 5px; }
 .theme-swatch span { width: 18px; height: 6px; border-radius: 3px; }
 
-/* 六套主题一套骨架 (2026-12-13 重新设计, xiaobai 选 A):
-   排版/圆角/阴影/字体完全一致, 只换配色; 紧凑列表唯一区别是密度。
-   每套变量齐全, 徽标与选中态对比度逐套实算 >= 4.5:1。 */
-html[data-theme="ledger"] { color-scheme: light; --bg:#f3f4ee; --card:#fdfdfa; --text:#20211c; --muted:#66695e; --border:#dde0d2; --border-strong:#bcc0aa; --ink:#20211c; --ink-text:#f3f4ee; --primary:#b3402a; --primary-hover:#9c3623; --primary-text:#fff; --accent-text:#b3402a; --warn:#8f5a05; --warn-bg:#f7ecd4; --danger:#b3402a; --danger-bg:#f9e3dc; --ok:#3f6b4f; --grey-text:#575a4e; --grey-bg:#e6e8dc; --radius:14px; --shadow:0 1px 3px rgba(32,33,28,.07); }
-html[data-theme="fresh"] { color-scheme: light; --bg:#f6f8f6; --card:#fff; --text:#14201a; --muted:#5f6f64; --border:#e1e8e1; --border-strong:#c2cec4; --ink:#0e7a4d; --ink-text:#fff; --primary:#0e7a4d; --primary-hover:#0a623e; --primary-text:#fff; --accent-text:#0e7a4d; --warn:#8a5a00; --warn-bg:#fbf0d9; --danger:#b3261e; --danger-bg:#fbe9e7; --ok:#0e7a4d; --grey-text:#5c665e; --grey-bg:#e8ede8; --radius:14px; --shadow:0 1px 3px rgba(20,32,26,.07); }
-html[data-theme="dark"] { color-scheme: dark; --bg:#17181c; --card:#212329; --text:#ece9e2; --muted:#9b978c; --border:#33363f; --border-strong:#454a56; --ink:#e0a458; --ink-text:#1c1608; --primary:#e0a458; --primary-hover:#eda964; --primary-text:#1c1608; --accent-text:#e0a458; --warn:#e0a458; --warn-bg:#3d2f1a; --danger:#e88a72; --danger-bg:#3d231c; --ok:#8fc7a5; --grey-text:#b8b4a8; --grey-bg:#33363f; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
-html[data-theme="warm"] { color-scheme: light; --bg:#fdf6ec; --card:#fffdf8; --text:#2b2118; --muted:#77644f; --border:#f0e2cf; --border-strong:#e0c9a8; --ink:#c74524; --ink-text:#fff; --primary:#c74524; --primary-hover:#b03a1f; --primary-text:#fff; --accent-text:#c74524; --warn:#8a5a00; --warn-bg:#fdeed3; --danger:#b3261e; --danger-bg:#fbe7e0; --ok:#3f7a3a; --grey-text:#6f6252; --grey-bg:#f3e9da; --radius:14px; --shadow:0 1px 3px rgba(43,33,24,.07); }
-html[data-theme="mono"] { color-scheme: light; --bg:#f7f7f7; --card:#fff; --text:#111; --muted:#666; --border:#e5e5e5; --border-strong:#bbb; --ink:#111; --ink-text:#fff; --primary:#111; --primary-hover:#333; --primary-text:#fff; --accent-text:#111; --warn:#7a4d00; --warn-bg:#f5ecd7; --danger:#b00020; --danger-bg:#fbe9e9; --ok:#111; --grey-text:#555; --grey-bg:#eee; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.06); }
-html[data-theme="compact"] { color-scheme: light; --bg:#f4f5f7; --card:#fff; --text:#1a1d24; --muted:#5f6875; --border:#e2e5ea; --border-strong:#c3c9d4; --ink:#3457d5; --ink-text:#fff; --primary:#3457d5; --primary-hover:#2a48b3; --primary-text:#fff; --accent-text:#3457d5; --warn:#8a5a00; --warn-bg:#fdf0d5; --danger:#c62828; --danger-bg:#fdecea; --ok:#1e7a4d; --grey-text:#5b6472; --grey-bg:#e8ebf0; --radius:14px; --shadow:0 1px 3px rgba(26,29,36,.07); }
-/* 深色主题头像底色压暗, 免得彩色字头像在深底上发飘 (纯配色适配, 不改排版) */
-html[data-theme="dark"] .avatar { background: color-mix(in srgb, var(--avatar-bg, var(--grey-bg)) 25%, var(--card)); color: color-mix(in srgb, var(--avatar-fg, var(--grey-text)) 50%, var(--text)); }
-/* 紧凑列表: 只加密度, 其余与其它主题一致 */
-html[data-theme="compact"] .wrap { padding-top: 16px; }
-html[data-theme="compact"] h1 { font-size: 21px; }
-html[data-theme="compact"] .stat-num { font-size: 19px; }
-html[data-theme="compact"] .summary .stat:first-child .stat-num { font-size: 24px; }
-html[data-theme="compact"] .item { padding: 12px 14px; }
-html[data-theme="compact"] .list { gap: 8px; }
-html[data-theme="compact"] .avatar { width: 38px; height: 38px; border-radius: 10px; }
-html[data-theme="compact"] .item-name { font-size: 15px; }
-html[data-theme="compact"] .item-price { font-size: 16px; }
-html[data-theme="compact"] .item-actions { margin-top: 8px; padding-top: 8px; }
-html[data-theme="compact"] .item-actions .btn { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+/* 外观三维度 (2026-12-13 xiaobai 定): 主题(配色) x 色彩模式(浅/深/跟随系统) x 布局(舒适/紧凑)。
+   一套骨架: 排版/圆角/阴影/字体全一致, 主题只换配色, 每套主题都有浅深两版。 */
+html[data-theme="ledger"][data-mode="light"] { color-scheme: light; --bg:#f3f4ee; --card:#fdfdfa; --text:#20211c; --muted:#66695e; --border:#dde0d2; --border-strong:#bcc0aa; --ink:#20211c; --ink-text:#f3f4ee; --primary:#b3402a; --primary-hover:#9c3623; --primary-text:#fff; --accent-text:#b3402a; --warn:#8f5a05; --warn-bg:#f7ecd4; --danger:#b3402a; --danger-bg:#f9e3dc; --ok:#3f6b4f; --grey-text:#575a4e; --grey-bg:#e6e8dc; --radius:14px; --shadow:0 1px 3px rgba(32,33,28,.07); }
+html[data-theme="ledger"][data-mode="dark"] { color-scheme: dark; --bg:#161714; --card:#201d19; --text:#ece7dd; --muted:#a39a8b; --border:#37312a; --border-strong:#554c3e; --ink:#ece7dd; --ink-text:#20211c; --primary:#c7502f; --primary-hover:#d45c38; --primary-text:#fff; --accent-text:#e88a72; --warn:#e0aa4e; --warn-bg:#38300f; --danger:#e88a72; --danger-bg:#3d231c; --ok:#8fb996; --grey-text:#b8b0a0; --grey-bg:#37312a; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
+html[data-theme="fresh"][data-mode="light"] { color-scheme: light; --bg:#f6f8f6; --card:#fff; --text:#14201a; --muted:#5f6f64; --border:#e1e8e1; --border-strong:#c2cec4; --ink:#0e7a4d; --ink-text:#fff; --primary:#0e7a4d; --primary-hover:#0a623e; --primary-text:#fff; --accent-text:#0e7a4d; --warn:#8a5a00; --warn-bg:#fbf0d9; --danger:#b3261e; --danger-bg:#fbe9e7; --ok:#0e7a4d; --grey-text:#5c665e; --grey-bg:#e8ede8; --radius:14px; --shadow:0 1px 3px rgba(20,32,26,.07); }
+html[data-theme="fresh"][data-mode="dark"] { color-scheme: dark; --bg:#101613; --card:#18201b; --text:#e6efe8; --muted:#9db3a4; --border:#27332b; --border-strong:#3a4a3f; --ink:#35b57f; --ink-text:#062015; --primary:#35b57f; --primary-hover:#45c48d; --primary-text:#062015; --accent-text:#4cc38a; --warn:#e0aa4e; --warn-bg:#38300f; --danger:#f0937f; --danger-bg:#3d231c; --ok:#4cc38a; --grey-text:#b3c2b6; --grey-bg:#27332b; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
+html[data-theme="dark"][data-mode="light"] { color-scheme: light; --bg:#f5f1e8; --card:#fffdf7; --text:#262019; --muted:#71634f; --border:#e7dcc8; --border-strong:#cbb894; --ink:#8a5a14; --ink-text:#fff; --primary:#8a5a14; --primary-hover:#744b10; --primary-text:#fff; --accent-text:#8a5a14; --warn:#8a5a00; --warn-bg:#f7ecd4; --danger:#b3261e; --danger-bg:#fbe9e7; --ok:#3f6b4f; --grey-text:#6b6050; --grey-bg:#eee5d3; --radius:14px; --shadow:0 1px 3px rgba(38,32,25,.07); }
+html[data-theme="dark"][data-mode="dark"] { color-scheme: dark; --bg:#17181c; --card:#212329; --text:#ece9e2; --muted:#9b978c; --border:#33363f; --border-strong:#454a56; --ink:#e0a458; --ink-text:#1c1608; --primary:#e0a458; --primary-hover:#eda964; --primary-text:#1c1608; --accent-text:#e0a458; --warn:#e0a458; --warn-bg:#3d2f1a; --danger:#e88a72; --danger-bg:#3d231c; --ok:#8fc7a5; --grey-text:#b8b4a8; --grey-bg:#33363f; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
+html[data-theme="warm"][data-mode="light"] { color-scheme: light; --bg:#fdf6ec; --card:#fffdf8; --text:#2b2118; --muted:#77644f; --border:#f0e2cf; --border-strong:#e0c9a8; --ink:#c74524; --ink-text:#fff; --primary:#c74524; --primary-hover:#b03a1f; --primary-text:#fff; --accent-text:#c74524; --warn:#8a5a00; --warn-bg:#fdeed3; --danger:#b3261e; --danger-bg:#fbe7e0; --ok:#3f7a3a; --grey-text:#6f6252; --grey-bg:#f3e9da; --radius:14px; --shadow:0 1px 3px rgba(43,33,24,.07); }
+html[data-theme="warm"][data-mode="dark"] { color-scheme: dark; --bg:#1d140e; --card:#2a1d13; --text:#f3e7d8; --muted:#c0a98d; --border:#43301f; --border-strong:#5f452c; --ink:#f08a5d; --ink-text:#2a1408; --primary:#f08a5d; --primary-hover:#f59d76; --primary-text:#2a1408; --accent-text:#f5a37e; --warn:#e8b45a; --warn-bg:#3d2c12; --danger:#f0937f; --danger-bg:#40221a; --ok:#9ccb8f; --grey-text:#cbb59c; --grey-bg:#43301f; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
+html[data-theme="mono"][data-mode="light"] { color-scheme: light; --bg:#f7f7f7; --card:#fff; --text:#111; --muted:#666; --border:#e5e5e5; --border-strong:#bbb; --ink:#111; --ink-text:#fff; --primary:#111; --primary-hover:#333; --primary-text:#fff; --accent-text:#111; --warn:#7a4d00; --warn-bg:#f5ecd7; --danger:#b00020; --danger-bg:#fbe9e9; --ok:#111; --grey-text:#555; --grey-bg:#eee; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.06); }
+html[data-theme="mono"][data-mode="dark"] { color-scheme: dark; --bg:#111; --card:#1b1b1b; --text:#f2f2f2; --muted:#a8a8a8; --border:#2e2e2e; --border-strong:#4a4a4a; --ink:#f2f2f2; --ink-text:#111; --primary:#f2f2f2; --primary-hover:#d9d9d9; --primary-text:#111; --accent-text:#f2f2f2; --warn:#e8b45a; --warn-bg:#38300f; --danger:#f0937f; --danger-bg:#3d231c; --ok:#f2f2f2; --grey-text:#c4c4c4; --grey-bg:#2e2e2e; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.4); }
+/* 深色下头像底色压暗 (纯配色适配, 不改排版) */
+html[data-mode="dark"] .avatar { background: color-mix(in srgb, var(--avatar-bg, var(--grey-bg)) 25%, var(--card)); color: color-mix(in srgb, var(--avatar-fg, var(--grey-text)) 50%, var(--text)); }
+/* 布局: 紧凑列表只加密度, 舒适卡片为默认 */
+html[data-layout="compact"] .wrap { padding-top: 16px; }
+html[data-layout="compact"] h1 { font-size: 21px; }
+html[data-layout="compact"] .stat-num { font-size: 19px; }
+html[data-layout="compact"] .summary .stat:first-child .stat-num { font-size: 24px; }
+html[data-layout="compact"] .item { padding: 12px 14px; }
+html[data-layout="compact"] .list { gap: 8px; }
+html[data-layout="compact"] .avatar { width: 38px; height: 38px; border-radius: 10px; }
+html[data-layout="compact"] .item-name { font-size: 15px; }
+html[data-layout="compact"] .item-price { font-size: 16px; }
+html[data-layout="compact"] .item-actions { margin-top: 8px; padding-top: 8px; }
+html[data-layout="compact"] .item-actions .btn { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+/* 外观弹窗: 分段选择 */
+.appearance-group { margin: 18px 0 4px; }
+.appearance-group h3 { margin: 0 0 8px; padding: 0; border: none; font-size: 14px; color: var(--muted); font-weight: 600; }
+.seg { display: flex; gap: 6px; }
+.seg button { flex: 1; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; }
+.seg button.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); font-weight: 700; }
 
 /* ---- 重排版 (2026-12-13): 概览收成一张卡, 卡片操作收小靠右, 进度贴卡片底边 ---- */
 .wrap { max-width: 980px; padding-top: 20px; }
