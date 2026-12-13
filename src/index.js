@@ -39,12 +39,16 @@ const SCHEMA = [
 // 现在热 isolate 直接跳过，冷 isolate 只查一次标记，标记对上就不再跑迁移。
 // 以后改表结构时把版本号 +1，老库会自动补跑下面的迁移。
 const SCHEMA_VERSION = "1";
-let schemaReadyFor = null;
+// 一个部署只有一个数据库、改结构必然重新部署（新 isolate），所以热 isolate 用布尔标记
+// 直接跳过，连版本标记都不查（env.DB 对象在请求间不保证是同一个，按它缓存靠不住）。
+let schemaReady = false;
+// 仅供测试：同一进程里换了个新假数据库时清掉标记，逼它重新建表
+export function resetSchemaCacheForTests() { schemaReady = false; }
 async function ensureSchema(env) {
-  if (schemaReadyFor === env.DB) return;
+  if (schemaReady) return;
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'schema_version'").first();
-    if (row && row.value === SCHEMA_VERSION) { schemaReadyFor = env.DB; return; }
+    if (row && row.value === SCHEMA_VERSION) { schemaReady = true; return; }
   } catch { /* settings 表还不存在（新库）：走完整迁移 */ }
   await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)));
   // 老库迁移：补 icon_domain 列（已存在会报错，忽略）
@@ -65,7 +69,7 @@ async function ensureSchema(env) {
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).bind(SCHEMA_VERSION).run();
-  schemaReadyFor = env.DB;
+  schemaReady = true;
 }
 
 // 规范化图标域名：只允许普通域名，拒绝 IP / localhost / 带路径端口的输入

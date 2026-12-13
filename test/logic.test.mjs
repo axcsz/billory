@@ -212,7 +212,7 @@ test("reminderLine 价格带对币种符号", () => {
 // 覆盖最要紧的路径：提醒补发/失败重试/不重复、续费顺延、部分更新、登录限速、设置分渠道与清除、导入去重。
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
-import worker, { runReminders, normalizeNotifyTime, isNotifyTimeDue } from "../src/index.js";
+import worker, { runReminders, normalizeNotifyTime, isNotifyTimeDue, resetSchemaCacheForTests } from "../src/index.js";
 
 class FakeD1 {
   constructor() { this.db = new DatabaseSync(":memory:"); }
@@ -239,6 +239,7 @@ class FakeD1 {
 }
 
 function makeEnv() {
+  resetSchemaCacheForTests(); // 新假数据库要重新建表
   return { DB: new FakeD1(), TIMEZONE: "Asia/Shanghai", ASSETS: { fetch: async () => new Response("ok") } };
 }
 

@@ -8,7 +8,7 @@ import worker, {
   addMonths, diffDays, formatDate, formatPrice, hashPassword, isNotifyTimeDue,
   normalizeCurrency, normalizeIconDomain, normalizeNotifyTime, parseDate,
   parseReminderDays, pickAppStoreIcon, presentSubscription, reminderDue,
-  runReminders, sendNotification, todayInTimezone, validateSubscription,
+  resetSchemaCacheForTests, runReminders, sendNotification, todayInTimezone, validateSubscription,
   verifyPassword,
 } from "../src/index.js";
 
@@ -341,6 +341,7 @@ class FakeD1 {
   async batch(stmts) { this.rounds++; const out = []; for (const s of stmts) out.push(await s.run()); return out; }
 }
 function makeEnv() {
+  resetSchemaCacheForTests(); // 新假数据库要重新建表
   return { DB: new FakeD1(), TIMEZONE: "Asia/Shanghai", ASSETS: { fetch: async () => new Response("ok") } };
 }
 async function call(env, path, { method = "GET", body, cookie, headers = {}, rawBody } = {}) {
@@ -614,7 +615,7 @@ test("属性·老库币种符号迁移为代码，迁移后冷请求只查一次
   await call(a.env, "/api/subscriptions", { method: "POST", cookie: a.cookie, body: { name: "旧", start_date: today, expiry_date: addDaysStr(today, 30), price: 10, currency: "CNY" } });
   a.env.DB.db.prepare("UPDATE subscriptions SET currency = '¥'").run();
   a.env.DB.db.prepare("DELETE FROM settings WHERE key = 'schema_version'").run();
-  await setupEnv(); // 让模块的热缓存指向别的库，模拟冷 isolate 回到 a
+  resetSchemaCacheForTests(); // 模拟冷 isolate：标记没了，要靠版本检查发现老库并迁移
   const res = await call(a.env, "/api/subscriptions", { cookie: a.cookie });
   assert.equal(res.data.subscriptions[0].currency, "CNY");
   const stored = a.env.DB.db.prepare("SELECT currency FROM subscriptions").get();
