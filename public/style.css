@@ -757,3 +757,7 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 
 /* 一年约/最近到期框用胶囊圆弧 */
 .summary-yearly, .summary-side .summary-next { border-radius: 999px; padding-left: 20px; padding-right: 20px; }
+
+/* 修复横排对齐: 右列 flex gap 与 margin 重复叠加 */
+.summary-side .summary-next { margin-top: 0; }
+.summary-side .mini-stats { margin-top: 0; }
