@@ -488,3 +488,4 @@ html[data-theme="compact"] .cat-bar span, html[data-theme="compact"] .progress s
 }
 .theme-option:focus { outline: none; }
 #themeDialog { padding-bottom: 18px; }
+.progress { background: color-mix(in srgb, var(--border) 55%, transparent); }
