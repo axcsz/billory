@@ -555,3 +555,6 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .item { overflow: visible; }
 .item:has(.more-menu:not([hidden])) { z-index: 30; }
 .progress-row { border-radius: 0 0 var(--radius) var(--radius); overflow: hidden; }
+/* 验证小瑕疵修复: 首个小卡左边框/内边距被旧样式吃掉, 类型单选贴边 */
+.summary .stat:first-child { border-left: 1px solid var(--border); padding-left: 14px; }
+.type-switch { padding-left: 2px; }

@@ -231,7 +231,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <button class="btn ghost danger-text clear-secret" type="button" data-clear="chat_id" hidden>清除已保存的 Chat ID</button>
         </label>
       </div>
-      <p class="muted small">已保存的密钥不会回显，留空表示不修改；填错了点「清除已保存的…」删掉再重填。企业微信和通用 Webhook 的地址分开保存，切换渠道不会串。每天到上面设定的时间自动检查并汇总发送一条提醒（5 分钟一档）。</p>
+      <p class="muted small" data-channel-field="serverchan pushplus wecom telegram webhook">已保存的密钥不会回显，留空表示不修改；填错了点「清除已保存的…」删掉再重填。企业微信和通用 Webhook 的地址分开保存，切换渠道不会串。每天到上面设定的时间自动检查并汇总发送一条提醒（5 分钟一档）。</p>
       <div class="dialog-actions left" data-channel-field="serverchan pushplus wecom telegram webhook">
         <button class="btn" type="button" id="testNotifyBtn">保存并发送测试提醒（会先保存设置）</button>
         <button class="btn" type="button" id="runRemindersBtn">保存并立即检查到期</button>
