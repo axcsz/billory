@@ -192,6 +192,17 @@ function render() {
       </div>`;
   }
 
+  // 图例悬停时高亮对应圆环段
+  $("categoryBars").querySelectorAll(".donut-row").forEach((row) => {
+    row.addEventListener("mouseenter", () => {
+      $("categoryBars").querySelectorAll(".donut-seg").forEach((seg) =>
+        seg.style.opacity = seg.dataset.cat === row.dataset.cat ? "1" : ".35");
+    });
+    row.addEventListener("mouseleave", () => {
+      $("categoryBars").querySelectorAll(".donut-seg").forEach((seg) => seg.style.opacity = "");
+    });
+  });
+
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
