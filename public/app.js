@@ -855,7 +855,7 @@ $("themeGrid").innerHTML = THEMES.map(([key, label, bg, fg]) =>
    </button>`).join("");
 $("themeGrid").addEventListener("click", (e) => {
   const btn = e.target.closest(".theme-option");
-  if (btn) applyTheme(btn.dataset.theme);
+  if (btn) { applyTheme(btn.dataset.theme); btn.blur(); }
 });
 $("themeBtn").addEventListener("click", () => $("themeDialog").showModal());
 $("themeClose").addEventListener("click", () => $("themeDialog").close());

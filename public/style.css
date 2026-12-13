@@ -486,3 +486,5 @@ html[data-theme="compact"] .cat-bar span, html[data-theme="compact"] .progress s
   .item { padding: 14px 14px 16px; }
   .item-actions .btn { padding: 6px 11px; }
 }
+.theme-option:focus { outline: none; }
+#themeDialog { padding-bottom: 18px; }
