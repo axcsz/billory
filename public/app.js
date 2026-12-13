@@ -301,6 +301,13 @@ function render() {
   }).join("");
 }
 
+// 增删改接口都返回了最新那一条，直接更新本地列表重绘，不再整表重拉一遍
+function upsertLocal(sub) {
+  const i = subscriptions.findIndex((s) => s.id === sub.id);
+  if (i >= 0) subscriptions[i] = sub; else subscriptions.push(sub);
+  render();
+}
+
 async function loadSubscriptions() {
   try {
     const data = await api("/api/subscriptions");
@@ -341,6 +348,16 @@ async function init() {
   const params = new URLSearchParams(location.search);
   if (["soon", "expired", "cancelled", "buyout"].includes(params.get("filter"))) setFilter(params.get("filter"));
   if (params.get("q")) $("searchInput").value = params.get("q");
+  // 页面一打开就并行发出的列表请求（index.html 里）：已登录直接用，省掉先问状态再拉列表的串行等待
+  const boot = window.__bootSubs ? await window.__bootSubs : null;
+  if (boot && boot.status === 200 && boot.data.ok) {
+    initialized = true;
+    subscriptions = boot.data.subscriptions;
+    today = boot.data.today;
+    showApp();
+    render();
+    return;
+  }
   const status = await api("/api/status");
   initialized = status.initialized;
   today = status.today;
@@ -626,14 +643,14 @@ $("editForm").addEventListener("submit", async (e) => {
   }
   setBusy($("editSave"), true, "保存中…");
   try {
-    await api(id ? `/api/subscriptions/${id}` : "/api/subscriptions", {
+    const data = await api(id ? `/api/subscriptions/${id}` : "/api/subscriptions", {
       method: id ? "PUT" : "POST",
       body: JSON.stringify(toSend),
     });
     editSnapshot = editFormSnapshot();
     $("editDialog").close();
     toast(id ? "已保存" : "已添加");
-    await loadSubscriptions();
+    upsertLocal(data.subscription);
   } catch (err) {
     if (err.message.includes("官网域名")) {
       fieldError("fIconDomain", "iconDomainError", err.message);
@@ -687,20 +704,21 @@ $("list").addEventListener("click", async (e) => {
       if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${cycleLabel(sub.cycle_months)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return;
       const data = await api(`/api/subscriptions/${sub.id}/renew`, { method: "POST", body: "{}" });
       toast(`${sub.name} 已续费，到期日延到 ${shortDate(data.subscription.expiry_date)}`);
-      await loadSubscriptions();
+      upsertLocal(data.subscription);
     } else if (btn.dataset.action === "cancel" || btn.dataset.action === "resume") {
       // 只传 status，后端合并现有记录，旧页面不会覆盖别处的新改动
-      await api(`/api/subscriptions/${sub.id}`, {
+      const data = await api(`/api/subscriptions/${sub.id}`, {
         method: "PUT",
         body: JSON.stringify({ status: btn.dataset.action === "cancel" ? "cancelled" : "active" }),
       });
       toast(btn.dataset.action === "cancel" ? "已标为停订，不再提醒；点「恢复」可撤销" : "已恢复订阅");
-      await loadSubscriptions();
+      upsertLocal(data.subscription);
     } else if (btn.dataset.action === "delete") {
       if (!(await askConfirm(`确定删除「${sub.name}」吗？删除后不能恢复。`, "删除", true))) return;
       await api(`/api/subscriptions/${sub.id}`, { method: "DELETE" });
       toast("已删除");
-      await loadSubscriptions();
+      subscriptions = subscriptions.filter((s) => s.id !== sub.id);
+      render();
     }
   } catch (err) {
     toast(err.message);

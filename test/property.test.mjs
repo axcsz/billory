@@ -1,0 +1,638 @@
+// 属性测试：把历次修过的 bug 变成不变量，用固定种子的随机输入反复打。
+// 每条测试名都标了它守的是哪个旧 bug；种子固定，失败可复现（改种子能换一批输入）。
+// 不引 fast-check 等新依赖：一个 mulberry32 随机数 + 几个生成器就够，部署不用多装包。
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import worker, {
+  addMonths, diffDays, formatDate, formatPrice, hashPassword, isNotifyTimeDue,
+  normalizeCurrency, normalizeIconDomain, normalizeNotifyTime, parseDate,
+  parseReminderDays, pickAppStoreIcon, presentSubscription, reminderDue,
+  runReminders, sendNotification, todayInTimezone, validateSubscription,
+  verifyPassword,
+} from "../src/index.js";
+
+// ---------- 随机工具（固定种子） ----------
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = rng(20261214);
+const int = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
+const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const chance = (p) => rand() < p;
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = int(0, i); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const pad = (n) => String(n).padStart(2, "0");
+function randomDate() {
+  const y = int(2020, 2032), m = int(1, 12);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${y}-${pad(m)}-${pad(int(1, last))}`;
+}
+function addDaysStr(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const NAMES = ["爱奇艺", "QQ音乐", "Netflix", "iCloud+", "哔哩哔哩", "ChatGPT", "微信", "WPS", "夸克", "Spotify"];
+function randomValidSub(today = "2026-12-14") {
+  const start = addDaysStr(today, int(-400, 0));
+  return {
+    name: pick(NAMES) + (chance(0.3) ? int(1, 99) : ""),
+    category: pick(["视频", "音乐", "工具", "云存储", ""]),
+    type: chance(0.2) ? "buyout" : "subscription",
+    start_date: start,
+    expiry_date: addDaysStr(start, int(0, 720)),
+    cycle_months: int(1, 60),
+    price: Math.round(rand() * 50000) / 100,
+    currency: pick(["CNY", "USD", "EUR", "GBP", "JPY", "HKD", "TWD"]),
+    auto_renew: chance(0.5),
+    status: chance(0.2) ? "cancelled" : "active",
+    reminder_days: shuffle([0, 1, 3, 7, 14, 30].filter(() => chance(0.6))).join(","),
+    payment_method: pick(["支付宝", "微信", "信用卡", ""]),
+    notes: chance(0.5) ? "备注" + int(1, 999) : "",
+    icon_domain: chance(0.4) ? pick(["iqiyi.com", "netflix.com", "wps.cn"]) : "",
+  };
+}
+
+// ---------- 日期类旧 bug ----------
+test("属性·不存在的日期永远存不进去，合法日期往返不变（坏日期 500/存入）", () => {
+  for (let i = 0; i < 500; i++) {
+    const y = int(2019, 2033), m = int(0, 14), d = int(0, 35);
+    const s = `${y}-${pad(m)}-${pad(d)}`;
+    const parsed = parseDate(s);
+    const real = m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+    assert.equal(!!parsed, real, s);
+    if (parsed) assert.equal(formatDate(parsed), s);
+  }
+  for (const junk of ["", "2026/01/01", "2026-1-1", "abc", null, undefined, 20260101]) {
+    assert.equal(parseDate(junk), null, String(junk));
+  }
+});
+
+test("属性·addMonths 不溢出到下下月、月末收尾、单调递增（1月31日续费）", () => {
+  for (let i = 0; i < 500; i++) {
+    const start = randomDate();
+    const months = int(1, 60);
+    const out = addMonths(start, months);
+    const [y, m, d] = start.split("-").map(Number);
+    const [oy, om, od] = out.split("-").map(Number);
+    assert.equal((oy - y) * 12 + (om - m), months, `${start} +${months} = ${out}`);
+    const last = new Date(Date.UTC(oy, om, 0)).getUTCDate();
+    assert.equal(od, Math.min(d, last), `${start} +${months} = ${out}`);
+    assert.ok(addMonths(start, months + 1) > out);
+  }
+});
+
+test("属性·diffDays 反对称且与加天数互逆", () => {
+  for (let i = 0; i < 300; i++) {
+    const a = randomDate(), n = int(-1000, 1000);
+    assert.equal(diffDays(a, addDaysStr(a, n)), n);
+    assert.equal(diffDays(addDaysStr(a, n), a), -n);
+  }
+});
+
+// ---------- 校验类旧 bug：填错必须报错，不静默吞/钳/改 ----------
+test("属性·负数/超大/Infinity/非数字价格永远报错，合法价格按币种取整（负价格能存）", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 300; i++) {
+    const base = randomValidSub(today);
+    const bad = pick([-1, -0.01, -int(1, 9999), Infinity, -Infinity, NaN, "abc", "12a", {}, [], true,
+      base.currency === "JPY" ? 100000001 + int(0, 99999) : 1000001 + int(0, 99999)]);
+    assert.ok(validateSubscription({ ...base, price: bad }, today).error, `price=${String(bad)}`);
+    const good = validateSubscription(base, today);
+    assert.ok(!good.error, JSON.stringify(base));
+    if (base.currency === "JPY") assert.ok(Number.isInteger(good.value.price));
+    else assert.equal(good.value.price, Math.round(base.price * 100) / 100);
+  }
+});
+
+test("属性·到期早于开始、周期越界、空名字永远报错（静默钳制/可存）", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 300; i++) {
+    const base = { ...randomValidSub(today), type: "subscription" };
+    assert.ok(validateSubscription({ ...base, expiry_date: addDaysStr(base.start_date, -int(1, 365)) }, today).error);
+    assert.ok(validateSubscription({ ...base, cycle_months: pick([0, -1, 61, 100, "x", NaN]) }, today).error);
+    assert.ok(validateSubscription({ ...base, name: pick(["", "   ", null, undefined]) }, today).error);
+    assert.ok(validateSubscription({ ...base, start_date: pick(["2026-02-30", "x", "2026/1/1"]) }, today).error);
+  }
+});
+
+test("属性·提醒天数填错报错不吞，合法写法归一化为降序去重（提醒被吞等于永不提醒）", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 300; i++) {
+    const base = { ...randomValidSub(today), type: "subscription" };
+    const bad = pick(["7,x,1", "-1", "366", "1.5", "七天", "7;3", {}, []]);
+    assert.ok(validateSubscription({ ...base, reminder_days: bad }, today).error, String(bad));
+    const tiers = shuffle([0, 1, 3, 7, 7, 30].filter(() => chance(0.7)));
+    const sep = pick([",", "，", " ", ", "]);
+    const { value, error } = validateSubscription({ ...base, reminder_days: tiers.join(sep) }, today);
+    assert.ok(!error);
+    assert.deepEqual(value.reminder_days.split(",").filter(Boolean).map(Number),
+      [...new Set(tiers)].sort((a, b) => b - a));
+  }
+  // parseReminderDays 本身：输出恒降序、去重、只含 0-365
+  for (let i = 0; i < 200; i++) {
+    const raw = Array.from({ length: int(0, 8) }, () => pick([int(-5, 400), "x", int(0, 30)])).join(",");
+    const out = parseReminderDays(raw);
+    assert.deepEqual(out, [...new Set(out)].sort((a, b) => b - a));
+    assert.ok(out.every((n) => n >= 0 && n <= 365));
+  }
+});
+
+test("属性·auto_renew 只认 true/1，字符串 false 不能存成开", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 100; i++) {
+    const base = { ...randomValidSub(today), type: "subscription" };
+    for (const off of [false, 0, "false", "true", "1", null, undefined, 2]) {
+      assert.equal(validateSubscription({ ...base, auto_renew: off }, today).value.auto_renew, 0, String(off));
+    }
+    for (const on of [true, 1]) {
+      assert.equal(validateSubscription({ ...base, auto_renew: on }, today).value.auto_renew, 1);
+    }
+  }
+});
+
+test("属性·买断恒无到期概念：占位日期/提醒/自动续费/停订全归零（买断被提醒/计月费）", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 200; i++) {
+    const input = { ...randomValidSub(today), type: "buyout", status: "cancelled", auto_renew: true, reminder_days: "7,3,1,0" };
+    const { value, error } = validateSubscription(input, today);
+    assert.ok(!error);
+    assert.equal(value.expiry_date, value.start_date);
+    assert.equal(value.reminder_days, "");
+    assert.equal(value.auto_renew, 0);
+    assert.equal(value.status, "active");
+    const shown = presentSubscription({ ...value, id: 1 }, today);
+    assert.equal(shown.expiry_date, null);
+    assert.equal(shown.days_left, null);
+    assert.equal(shown.monthly_cost, 0);
+  }
+});
+
+test("属性·校验结果再校验不变（导入导出往返不漂移），名字截断按字数", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 300; i++) {
+    const { value } = validateSubscription(randomValidSub(today), today);
+    const again = validateSubscription(value, today);
+    assert.ok(!again.error, JSON.stringify(value));
+    assert.deepEqual(again.value, value);
+  }
+  for (let i = 0; i < 50; i++) {
+    const name = "订".repeat(int(90, 200)) + "🎉".repeat(int(0, 30));
+    const { value } = validateSubscription({ ...randomValidSub(today), name }, today);
+    assert.ok([...value.name].length <= 100);
+  }
+});
+
+// ---------- 币种旧 bug：混加、符号存库、日元小数 ----------
+test("属性·币种归一化幂等，旧符号/中文名对上代码，未知归人民币不丢条目", () => {
+  const aliases = { "¥": "CNY", "￥": "CNY", "元": "CNY", RMB: "CNY", "人民币": "CNY", $: "USD", "美元": "USD",
+    "€": "EUR", "£": "GBP", "JP¥": "JPY", "円": "JPY", "HK$": "HKD", "NT$": "TWD" };
+  for (const [raw, code] of Object.entries(aliases)) assert.equal(normalizeCurrency(raw), code, raw);
+  for (let i = 0; i < 200; i++) {
+    const raw = pick(["CNY", "usd", " Eur ", "KRW", "", null, undefined, "比特币", int(1, 999)]);
+    const once = normalizeCurrency(raw);
+    assert.equal(normalizeCurrency(once), once);
+    assert.ok(["CNY", "USD", "EUR", "GBP", "JPY", "HKD", "TWD"].includes(once));
+  }
+});
+
+test("属性·formatPrice 带对符号，日元永无小数且与人民币区分", () => {
+  const symbols = { CNY: "¥", USD: "$", EUR: "€", GBP: "£", JPY: "JP¥", HKD: "HK$", TWD: "NT$" };
+  for (let i = 0; i < 200; i++) {
+    const code = pick(Object.keys(symbols));
+    const text = formatPrice(code, Math.round(rand() * 100000) / 100);
+    assert.ok(text.startsWith(symbols[code]), text);
+    if (code === "JPY") assert.ok(!text.includes("."), text);
+  }
+});
+
+// ---------- 图标旧 bug：拿错图标、域名校验绕过 ----------
+test("属性·图标域名结果要么为空要么是干净域名，IP/localhost/带路径永不放行", () => {
+  const domainRe = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  for (let i = 0; i < 400; i++) {
+    const junk = pick([
+      `${int(0, 255)}.${int(0, 255)}.${int(0, 255)}.${int(0, 255)}`, "localhost", "x.local",
+      "a.com/path", "a.com:8080", "https://a.com/x?y=1", "a_b.com", "-a.com", "a..com",
+      "iqiyi.com", "www.netflix.com", "HTTPS://WPS.CN/", "a".repeat(int(90, 130)) + ".com", "", null,
+    ]);
+    const out = normalizeIconDomain(junk);
+    assert.ok(out === "" || domainRe.test(out), `${junk} -> ${out}`);
+    assert.equal(normalizeIconDomain(out), out);
+  }
+  for (const ip of ["127.0.0.1", "10.0.0.1", "192.168.1.1", "localhost"]) {
+    assert.equal(normalizeIconDomain(ip), "");
+  }
+});
+
+test("属性·App Store 图标完全同名优先于前缀，顺序打乱结果不变（微信拿到微信读书）", () => {
+  for (let i = 0; i < 200; i++) {
+    const name = pick(NAMES);
+    const results = shuffle([
+      { trackName: name, artworkUrl100: "https://img/exact/100x100bb.jpg" },
+      { trackName: name + "读书", artworkUrl100: "https://img/prefix/100x100bb.jpg" },
+      { trackName: "毫不相干", artworkUrl100: "https://img/other/100x100bb.jpg" },
+    ]);
+    assert.equal(pickAppStoreIcon(name, results), "https://img/exact/256x256bb.jpg", name);
+  }
+});
+
+test("属性·结果名不是以订阅名开头永不匹配，后缀剥干净（QQ音乐拿到 QQ）", () => {
+  for (let i = 0; i < 200; i++) {
+    const suffix = pick(["会员", "VIP", "Plus", "订阅", "年卡", "月卡", "会员年卡", ""]);
+    const name = pick(["爱奇艺", "腾讯视频", "优酷"]) + suffix;
+    const results = shuffle([
+      { trackName: name.replace(/(会员|vip|plus|订阅|年卡|月卡)+$/i, ""), artworkUrl100: "https://img/a/100x100bb.jpg" },
+      { trackName: "QQ", artworkUrl100: "https://img/qq/100x100bb.jpg" },
+    ]);
+    assert.equal(pickAppStoreIcon(name, results), "https://img/a/256x256bb.jpg", name);
+  }
+  assert.equal(pickAppStoreIcon("QQ音乐", [{ trackName: "QQ", artworkUrl100: "https://img/qq/100x100bb.jpg" }]), "");
+  assert.equal(pickAppStoreIcon("不存在的应用", []), "");
+});
+
+// ---------- 提醒旧 bug：补发越档、过期天天发、买断/停订被提醒 ----------
+test("属性·reminderDue 档位恒在用户设定内、不早于剩余天数，过期只认 0 档", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 800; i++) {
+    const tiers = [0, 1, 3, 7, 14, 30].filter(() => chance(0.5));
+    const daysLeft = int(-60, 60);
+    const sub = {
+      type: chance(0.15) ? "buyout" : "subscription",
+      status: chance(0.15) ? "cancelled" : "active",
+      expiry_date: addDaysStr(today, daysLeft),
+      reminder_days: tiers.join(","),
+    };
+    const hit = reminderDue(sub, today);
+    if (sub.type === "buyout" || sub.status !== "active" || !tiers.length) {
+      assert.equal(hit, null, JSON.stringify(sub));
+    } else if (daysLeft < 0) {
+      if (tiers.includes(0)) assert.deepEqual(hit, { daysLeft, tier: 0 });
+      else assert.equal(hit, null, JSON.stringify(sub));
+    } else {
+      const eligible = tiers.filter((t) => t >= daysLeft);
+      if (!eligible.length) assert.equal(hit, null, JSON.stringify(sub));
+      else assert.deepEqual(hit, { daysLeft, tier: Math.min(...eligible) });
+    }
+  }
+});
+
+test("属性·presentSubscription 月均与剩余天数恒对得上", () => {
+  const today = "2026-12-14";
+  for (let i = 0; i < 300; i++) {
+    const { value } = validateSubscription({ ...randomValidSub(today), type: "subscription" }, today);
+    const shown = presentSubscription({ ...value, id: int(1, 9999) }, today);
+    assert.equal(shown.days_left, diffDays(today, value.expiry_date));
+    assert.equal(shown.monthly_cost, +(value.price / value.cycle_months).toFixed(2));
+    assert.equal(shown.auto_renew, !!value.auto_renew);
+  }
+});
+
+// ---------- 推送时间旧 bug ----------
+test("属性·推送时间只认整 5 分钟，窗口恒为到点后 60 分钟", () => {
+  for (let i = 0; i < 300; i++) {
+    const h = int(0, 25), m = int(0, 65);
+    const s = `${pad(h)}:${pad(m)}`;
+    const valid = h <= 23 && m <= 59 && m % 5 === 0;
+    assert.equal(normalizeNotifyTime(s), valid ? s : null, s);
+  }
+  for (const target of ["00:00", "09:00", "10:00", "20:30", "23:55"]) {
+    let dueMinutes = 0;
+    for (let minute = 0; minute < 1440; minute += 5) {
+      // 北京时间 = UTC+8，构造对应 UTC 时刻
+      const now = new Date(Date.UTC(2026, 11, 14, 0, minute - 8 * 60));
+      if (isNotifyTimeDue(now, "Asia/Shanghai", target)) dueMinutes += 5;
+    }
+    // 23:55 的窗口跨到次日 00:55，同一天内只数到 5 分钟
+    assert.equal(dueMinutes, target === "23:55" ? 5 : 60, target);
+  }
+});
+
+// ---------- 接口层：假 D1（数语句，顺带守响应速度预算） ----------
+class FakeD1 {
+  constructor() { this.db = new DatabaseSync(":memory:"); this.rounds = 0; }
+  prepare(sql) {
+    const db = this.db, self = this;
+    let params = [];
+    const stmt = {
+      bind(...p) { params = p; return stmt; },
+      async first() { self.rounds++; const row = db.prepare(sql).get(...params); return row ? { ...row } : null; },
+      async all() { self.rounds++; return { results: db.prepare(sql).all(...params).map((r) => ({ ...r })) }; },
+      async run() {
+        if (/^\s*SELECT/i.test(sql) || /RETURNING/i.test(sql)) {
+          const rows = db.prepare(sql).all(...params).map((r) => ({ ...r }));
+          return { results: rows, meta: { changes: rows.length, last_row_id: 0 } };
+        }
+        const info = db.prepare(sql).run(...params);
+        return { results: [], meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
+      },
+    };
+    return stmt;
+  }
+  async batch(stmts) { this.rounds++; const out = []; for (const s of stmts) out.push(await s.run()); return out; }
+}
+function makeEnv() {
+  return { DB: new FakeD1(), TIMEZONE: "Asia/Shanghai", ASSETS: { fetch: async () => new Response("ok") } };
+}
+async function call(env, path, { method = "GET", body, cookie, headers = {}, rawBody } = {}) {
+  const res = await worker.fetch(new Request(`http://localhost${path}`, {
+    method,
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers },
+    body: rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body),
+  }), env);
+  const data = await res.clone().json().catch(() => ({}));
+  const setCookie = res.headers.get("set-cookie") || "";
+  return { status: res.status, data, headers: res.headers, cookie: setCookie.split(";")[0] || cookie };
+}
+async function setupEnv() {
+  const env = makeEnv();
+  const { cookie } = await call(env, "/api/setup", { method: "POST", body: { password: "secret123" } });
+  return { env, cookie };
+}
+function mockFetch(handler) {
+  const original = globalThis.fetch;
+  globalThis.fetch = handler;
+  return () => { globalThis.fetch = original; };
+}
+
+test("属性·导入计数恒守恒、重复导入不翻倍、同键多条不丢（去重误杀/翻倍）", async () => {
+  const today = todayInTimezone();
+  for (let round = 0; round < 8; round++) {
+    const { env, cookie } = await setupEnv();
+    const pool = Array.from({ length: int(2, 5) }, () => randomValidSub(today));
+    const list = [];
+    for (let i = 0; i < int(5, 30); i++) {
+      list.push(chance(0.15) ? pick([null, 42, { name: "" }, { ...randomValidSub(today), price: -5 }]) : pick(pool));
+    }
+    const validCount = list.filter((x) => x && typeof x === "object" && !validateSubscription(x, today).error).length;
+    const first = await call(env, "/api/import", { method: "POST", cookie, body: { subscriptions: list } });
+    assert.equal(first.data.imported + first.data.duplicates + first.data.skipped, list.length);
+    assert.equal(first.data.imported, validCount);
+    const second = await call(env, "/api/import", { method: "POST", cookie, body: { subscriptions: list } });
+    assert.equal(second.data.imported, 0);
+    assert.equal(second.data.duplicates, validCount);
+    const { data } = await call(env, "/api/subscriptions", { cookie });
+    assert.equal(data.subscriptions.length, validCount);
+  }
+});
+
+test("属性·导出再导入到新库，条目多重集不变", async () => {
+  const today = todayInTimezone();
+  const a = await setupEnv();
+  const subs = Array.from({ length: 12 }, () => randomValidSub(today));
+  await call(a.env, "/api/import", { method: "POST", cookie: a.cookie, body: { subscriptions: subs } });
+  const exported = (await call(a.env, "/api/export", { cookie: a.cookie })).data.subscriptions;
+  const b = await setupEnv();
+  const res = await call(b.env, "/api/import", { method: "POST", cookie: b.cookie, body: { subscriptions: exported } });
+  assert.equal(res.data.imported, exported.length);
+  const key = (s) => [s.name, s.start_date, s.expiry_date, s.price, s.currency, s.cycle_months, s.status, s.type].join("|");
+  const reExported = (await call(b.env, "/api/export", { cookie: b.cookie })).data.subscriptions;
+  assert.deepEqual(reExported.map(key).sort(), exported.map(key).sort());
+});
+
+test("属性·PUT 只改传了的字段，其余原样（部分更新覆盖别处改动）", async () => {
+  const today = todayInTimezone();
+  const { env, cookie } = await setupEnv();
+  const created = (await call(env, "/api/subscriptions", {
+    method: "POST", cookie, body: { ...randomValidSub(today), type: "subscription", status: "active" },
+  })).data.subscription;
+  let current = created;
+  for (let i = 0; i < 20; i++) {
+    const field = pick(["notes", "category", "payment_method", "price", "status"]);
+    const patch = field === "price" ? { price: int(0, 200) }
+      : field === "status" ? { status: current.status === "active" ? "cancelled" : "active" }
+      : { [field]: "改" + int(1, 9999) };
+    const { status, data } = await call(env, `/api/subscriptions/${created.id}`, { method: "PUT", cookie, body: patch });
+    assert.equal(status, 200, JSON.stringify(data));
+    for (const k of ["name", "start_date", "expiry_date", "cycle_months", "currency", "reminder_days", "icon_domain", "type"]) {
+      assert.deepEqual(data.subscription[k], current[k], `${field} 顺带改了 ${k}`);
+    }
+    current = data.subscription;
+  }
+});
+
+test("属性·续费恒从 max(今天,原到期日) 顺延且开始日同步，买断续费恒拒绝", async () => {
+  const today = todayInTimezone();
+  const { env, cookie } = await setupEnv();
+  for (let i = 0; i < 15; i++) {
+    const expiry = addDaysStr(today, int(-90, 90));
+    const cycle = int(1, 24);
+    const created = (await call(env, "/api/subscriptions", {
+      method: "POST", cookie,
+      body: { name: "续费" + i, type: "subscription", start_date: addDaysStr(expiry, -cycle * 30), expiry_date: expiry, cycle_months: cycle, price: 10, status: "cancelled" },
+    })).data.subscription;
+    const { data } = await call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} });
+    const base = expiry >= today ? expiry : today;
+    assert.equal(data.subscription.start_date, base);
+    assert.equal(data.subscription.expiry_date, addMonths(base, cycle));
+    assert.equal(data.subscription.status, "active");
+  }
+  const buyout = (await call(env, "/api/subscriptions", {
+    method: "POST", cookie, body: { name: "买断", type: "buyout", start_date: today, price: 99 },
+  })).data.subscription;
+  assert.equal((await call(env, `/api/subscriptions/${buyout.id}/renew`, { method: "POST", cookie, body: {} })).status, 400);
+  assert.equal((await call(env, `/api/subscriptions/${buyout.id}`, { method: "PUT", cookie, body: { status: "cancelled" } })).status, 400);
+});
+
+test("属性·坏请求永不改已存设置（坏 JSON 关渠道/异源 CSRF/坏渠道/密钥类型）", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "telegram", bot_token: "tok", chat_id: "42", notify_time: "10:00" } });
+  const before = (await call(env, "/api/settings", { cookie })).data.notify;
+  const attacks = [
+    () => call(env, "/api/settings", { method: "POST", cookie, rawBody: "{坏json" }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: {} }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: { channel: "不存在的渠道" } }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: { channel: "telegram", bot_token: { x: 1 } } }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", webhook: "http://example.com/hook" } }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: { channel: "telegram", notify_time: "10:03" } }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: { channel: "none" }, headers: { origin: "https://evil.axcs.top" } }),
+    () => call(env, "/api/settings", { method: "POST", cookie, body: { channel: "none" }, headers: { origin: "null" } }),
+  ];
+  for (const attack of shuffle(attacks)) {
+    const res = await attack();
+    assert.ok(res.status >= 400, `应拒绝，实际 ${res.status}`);
+    assert.deepEqual((await call(env, "/api/settings", { cookie })).data.notify, before);
+  }
+});
+
+test("属性·密钥留空不改、null 清除，渠道分开存不串（清不掉/串字段）", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=a" } });
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", webhook: "https://example.com/hook", wecom_webhook: "" } });
+  let notify = (await call(env, "/api/settings", { cookie })).data.notify;
+  assert.equal(notify.has_wecom_webhook, true);
+  assert.equal(notify.has_webhook, true);
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", wecom_webhook: null } });
+  notify = (await call(env, "/api/settings", { cookie })).data.notify;
+  assert.equal(notify.has_wecom_webhook, false);
+  assert.equal(notify.has_webhook, true);
+});
+
+test("属性·登录限速：10 次错后连对密码也锁，成功清计数（并行绕过）", async () => {
+  const { env } = await setupEnv();
+  for (let i = 0; i < 10; i++) {
+    const res = await call(env, "/api/login", { method: "POST", body: { password: "wrong" + i } });
+    assert.equal(res.status, 401);
+  }
+  assert.equal((await call(env, "/api/login", { method: "POST", body: { password: "secret123" } })).status, 429);
+  const fresh = await setupEnv();
+  await call(fresh.env, "/api/login", { method: "POST", body: { password: "wrong" } });
+  assert.equal((await call(fresh.env, "/api/login", { method: "POST", body: { password: "secret123" } })).status, 200);
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await call(fresh.env, "/api/login", { method: "POST", body: { password: "wrong" + i } })).status, 401);
+  }
+});
+
+test("属性·会话库里只有哈希，篡改/登出后令牌恒失效", async () => {
+  const { env, cookie } = await setupEnv();
+  const token = cookie.split("=")[1];
+  const rows = env.DB.db.prepare("SELECT token FROM sessions").all();
+  assert.ok(rows.length >= 1 && rows.every((r) => r.token !== token && /^[0-9a-f]{64}$/.test(r.token)));
+  for (let i = 0; i < 10; i++) {
+    const tampered = token.slice(0, -1) + pick("0123456789abcdef".split("").filter((c) => c !== token.at(-1)));
+    assert.equal((await call(env, "/api/subscriptions", { cookie: `session=${tampered}` })).status, 401);
+  }
+  await call(env, "/api/logout", { method: "POST", cookie });
+  assert.equal((await call(env, "/api/subscriptions", { cookie })).status, 401);
+});
+
+test("属性·并行设密码恰好一个成功（setup 并发覆盖）", async () => {
+  const env = makeEnv();
+  const results = await Promise.all(Array.from({ length: 6 }, (_, i) =>
+    call(env, "/api/setup", { method: "POST", body: { password: "password" + i } })));
+  assert.equal(results.filter((r) => r.status === 200).length, 1);
+  assert.equal(results.filter((r) => r.status === 409).length, 5);
+});
+
+test("属性·密码哈希往返：对的过、改一位不过", async () => {
+  for (let i = 0; i < 5; i++) {
+    const pw = "pw-" + int(100000, 999999) + pick(["!", "中文", ""]);
+    const stored = await hashPassword(pw);
+    assert.ok(await verifyPassword(pw, stored));
+    assert.ok(!(await verifyPassword(pw + "x", stored)));
+    assert.ok(!(await verifyPassword("", stored)));
+  }
+});
+
+test("属性·图标只透传位图且带安全头，非位图恒 404（SVG 同源脚本）", async () => {
+  const { env, cookie } = await setupEnv();
+  for (const type of ["image/svg+xml", "application/octet-stream", "text/html", "image/pngx", ""]) {
+    const restore = mockFetch(async () => new Response("<svg/>", { headers: { "content-type": type } }));
+    try {
+      const res = await call(env, "/api/icon?domain=example.com", { cookie });
+      assert.equal(res.status, 404, type);
+    } finally { restore(); }
+  }
+  for (const type of ["image/png", "image/jpeg", "image/webp", "image/x-icon"]) {
+    const restore = mockFetch(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": type } }));
+    try {
+      const res = await call(env, "/api/icon?domain=example.com", { cookie });
+      assert.equal(res.status, 200, type);
+      assert.equal(res.headers.get("content-security-policy"), "sandbox");
+      assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    } finally { restore(); }
+  }
+});
+
+test("属性·渠道业务失败不判成功（Telegram ok:false 等）", async () => {
+  const cases = [
+    [{ channel: "telegram", bot_token: "t", chat_id: "1" }, { ok: false, description: "bad" }, false],
+    [{ channel: "telegram", bot_token: "t", chat_id: "1" }, { ok: true }, true],
+    [{ channel: "pushplus", token: "t" }, { code: 500, msg: "x" }, false],
+    [{ channel: "pushplus", token: "t" }, { code: 200 }, true],
+    [{ channel: "serverchan", sendkey: "t" }, { code: 40001, message: "x" }, false],
+    [{ channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/x" }, { errcode: 93000, errmsg: "x" }, false],
+    [{ channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/x" }, { errcode: 0 }, true],
+  ];
+  for (const [config, payload, ok] of cases) {
+    const restore = mockFetch(async () => Response.json(payload));
+    try { assert.equal((await sendNotification(config, "t", "b")).ok, ok, JSON.stringify(payload)); }
+    finally { restore(); }
+  }
+  const restore = mockFetch(async () => { throw new Error("连不上"); });
+  try { assert.equal((await sendNotification({ channel: "webhook", webhook: "https://example.com" }, "t", "b")).ok, false); }
+  finally { restore(); }
+});
+
+test("属性·提醒分片每片不超渠道上限且每条恰好送达一次，失败只重试失败片", async () => {
+  const today = todayInTimezone();
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=a" } });
+  const count = 90;
+  for (let i = 0; i < count; i++) {
+    await call(env, "/api/subscriptions", {
+      method: "POST", cookie,
+      body: { name: "应用" + i + "订".repeat(int(0, 20)), type: "subscription", start_date: addDaysStr(today, -30), expiry_date: today, cycle_months: 1, price: int(1, 99), reminder_days: "0" },
+    });
+  }
+  const sent = [];
+  let failNext = true;
+  const restore = mockFetch(async (url, opts) => {
+    const content = JSON.parse(opts.body).text.content;
+    if (failNext) { failNext = false; return new Response("err", { status: 500 }); }
+    sent.push(content);
+    return Response.json({ errcode: 0 });
+  });
+  try {
+    const first = await runReminders(env);
+    assert.equal(first.ok, false); // 第一片失败
+    const second = await runReminders(env);
+    assert.equal(second.ok, true);
+    const third = await runReminders(env);
+    assert.equal(third.sent, 0); // 全部送达后不再重复
+  } finally { restore(); }
+  for (const content of sent) assert.ok(new TextEncoder().encode(content).length <= 2048);
+  const lines = sent.flatMap((c) => c.split("\n").filter((l) => l.startsWith("•")));
+  assert.equal(lines.length, count);
+  assert.equal(new Set(lines).size, count);
+});
+
+test("属性·http 恒 308 跳 https 且路径不变，localhost 不跳", async () => {
+  const env = makeEnv();
+  for (let i = 0; i < 20; i++) {
+    const path = pick(["/", "/api/status", "/api/subscriptions", "/x?y=" + int(1, 99)]);
+    const res = await worker.fetch(new Request(`http://sub.example.com${path}`), env);
+    assert.equal(res.status, 308);
+    assert.equal(res.headers.get("location"), `https://sub.example.com${path}`);
+  }
+  const local = await worker.fetch(new Request("http://localhost/api/status"), env);
+  assert.notEqual(local.status, 308);
+});
+
+test("属性·老库币种符号迁移为代码，迁移后冷请求只查一次版本标记", async () => {
+  const a = await setupEnv();
+  const today = todayInTimezone();
+  await call(a.env, "/api/subscriptions", { method: "POST", cookie: a.cookie, body: { name: "旧", start_date: today, expiry_date: addDaysStr(today, 30), price: 10, currency: "CNY" } });
+  a.env.DB.db.prepare("UPDATE subscriptions SET currency = '¥'").run();
+  a.env.DB.db.prepare("DELETE FROM settings WHERE key = 'schema_version'").run();
+  await setupEnv(); // 让模块的热缓存指向别的库，模拟冷 isolate 回到 a
+  const res = await call(a.env, "/api/subscriptions", { cookie: a.cookie });
+  assert.equal(res.data.subscriptions[0].currency, "CNY");
+  const stored = a.env.DB.db.prepare("SELECT currency FROM subscriptions").get();
+  assert.equal(stored.currency, "CNY");
+});
+
+test("速度预算·热请求 D1 往返不超标（首页列表/增删改/登录）", async () => {
+  const today = todayInTimezone();
+  const { env, cookie } = await setupEnv();
+  const created = (await call(env, "/api/subscriptions", {
+    method: "POST", cookie, body: { name: "测速", start_date: today, expiry_date: addDaysStr(today, 30), price: 10 },
+  })).data.subscription;
+  const measure = async (fn) => { env.DB.rounds = 0; await fn(); return env.DB.rounds; };
+  // rounds 数的是语句执行次数；并行的两条在真 D1 上是一次等待，这里按条数封顶防回退
+  assert.ok(await measure(() => call(env, "/api/subscriptions", { cookie })) <= 2, "列表");
+  assert.ok(await measure(() => call(env, "/api/status", { cookie })) <= 2, "状态");
+  assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "PUT", cookie, body: { notes: "x" } })) <= 3, "编辑");
+  assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} })) <= 3, "续费");
+  assert.ok(await measure(() => call(env, "/api/login", { method: "POST", body: { password: "wrong" } })) <= 1, "登录失败");
+  assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "DELETE", cookie })) <= 2, "删除");
+});

@@ -34,9 +34,18 @@ const SCHEMA = [
   )`,
 ];
 
+// 结构版本：迁移做完在 settings 里留个标记。以前每个请求都把建表+补列+币种迁移
+// 四步顺序跑一遍（冷 isolate 时每步都是一次 D1 往返，线上实测单个接口约 650ms）；
+// 现在热 isolate 直接跳过，冷 isolate 只查一次标记，标记对上就不再跑迁移。
+// 以后改表结构时把版本号 +1，老库会自动补跑下面的迁移。
+const SCHEMA_VERSION = "1";
 let schemaReadyFor = null;
 async function ensureSchema(env) {
   if (schemaReadyFor === env.DB) return;
+  try {
+    const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'schema_version'").first();
+    if (row && row.value === SCHEMA_VERSION) { schemaReadyFor = env.DB; return; }
+  } catch { /* settings 表还不存在（新库）：走完整迁移 */ }
   await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)));
   // 老库迁移：补 icon_domain 列（已存在会报错，忽略）
   try { await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN icon_domain TEXT NOT NULL DEFAULT ''").run(); } catch {}
@@ -53,6 +62,9 @@ async function ensureSchema(env) {
       WHEN currency = 'NT$' THEN 'TWD'
       ELSE currency END
     WHERE currency IN ('¥', '￥', '元', 'RMB', '', '$', '€', '£', 'JP¥', '円', 'HK$', 'NT$')`).run();
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  ).bind(SCHEMA_VERSION).run();
   schemaReadyFor = env.DB;
 }
 
@@ -112,17 +124,23 @@ function iconResponse(buf, type, maxAge) {
 }
 
 async function fetchAppStoreIcon(name) {
-  // 先查中国区；英文名再补查美区（Netflix、ChatGPT 等不在中国区上架）
+  // 中国区优先；英文名再补查美区（Netflix、ChatGPT 等不在中国区上架）。
+  // 两区并行查、按中国区优先取结果，不再等中国区查不到才查美区；
+  // 每个外部请求都带超时，上游挂住时图标接口不跟着无限等。
   const countries = /[\u4e00-\u9fff]/.test(name) ? ["CN"] : ["CN", "US"];
-  for (const country of countries) {
+  const searches = await Promise.all(countries.map(async (country) => {
     try {
       const api = `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=software&country=${country}&limit=5`;
-      const resp = await fetch(api, { cf: { cacheTtl: 86400, cacheEverything: true } });
-      if (!resp.ok) continue;
+      const resp = await fetch(api, { cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
+      if (!resp.ok) return "";
       const data = await resp.json();
-      const iconUrl = pickAppStoreIcon(name, data.results);
-      if (!iconUrl) continue;
-      const img = await fetch(iconUrl, { cf: { cacheTtl: 604800, cacheEverything: true } });
+      return pickAppStoreIcon(name, data.results);
+    } catch { return ""; }
+  }));
+  for (const iconUrl of searches) {
+    if (!iconUrl) continue;
+    try {
+      const img = await fetch(iconUrl, { cf: { cacheTtl: 604800, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
       if (!img.ok) continue;
       const type = bitmapIconType(img.headers.get("content-type"));
       if (!type) continue;
@@ -150,11 +168,20 @@ export function formatDate(d) {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
 }
 
+// Intl 格式化器建起来不便宜，按时区缓存复用（每个请求都要算今天）
+const dateFormatters = new Map();
+function dateFormatter(tz) {
+  if (!dateFormatters.has(tz)) {
+    dateFormatters.set(tz, new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+    }));
+  }
+  return dateFormatters.get(tz);
+}
+
 export function todayInTimezone(tz = "Asia/Shanghai", now = new Date()) {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
-    }).formatToParts(now).map((p) => [p.type, p.value])
+    dateFormatter(tz).formatToParts(now).map((p) => [p.type, p.value])
   );
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
@@ -288,16 +315,23 @@ function parseCookies(request) {
   return out;
 }
 
-async function createSession(env, request) {
+// 备好建会话的语句和 Cookie，调用方可以把语句并进自己的 batch 一次往返做完
+async function prepareSession(env, request) {
   const token = randomHex(32);
   const expires = Date.now() + 30 * 86400000;
   // 库里只存令牌的 SHA-256：D1 数据泄露时也冒充不了登录（升级后旧会话失效，需重登一次）
-  await env.DB.batch([
+  const statements = [
     env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(Date.now()),
     env.DB.prepare("INSERT INTO sessions (token, expires_at) VALUES (?, ?)").bind(await sha256Hex(token), expires),
-  ]);
+  ];
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}`;
+  return { statements, cookie: `session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}` };
+}
+
+async function createSession(env, request) {
+  const { statements, cookie } = await prepareSession(env, request);
+  await env.DB.batch(statements);
+  return cookie;
 }
 
 async function isAuthed(env, request) {
@@ -566,8 +600,15 @@ export function reminderDue(sub, today) {
 
 export async function runReminders(env, { scheduled = false, now = new Date() } = {}) {
   await ensureSchema(env);
-  // 先读推送配置再占位：读配置抛错或渠道没配好时不占位，这一档提醒不会被永久吞掉
-  const config = await getNotifyConfig(env);
+  const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai", now);
+  // 推送配置和订阅列表并行读；占位仍在确认渠道配好、到推送时间之后，
+  // 读配置抛错或渠道没配好时不占位，这一档提醒不会被永久吞掉
+  const [config, { results }] = await Promise.all([
+    getNotifyConfig(env),
+    env.DB.prepare(
+      "SELECT * FROM subscriptions WHERE status = 'active' AND type = 'subscription' ORDER BY expiry_date ASC"
+    ).all(),
+  ]);
   if (!config.channel || config.channel === "none") {
     return { ok: false, sent: 0, error: "还没配置提醒渠道" };
   }
@@ -575,21 +616,20 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   if (scheduled && !isNotifyTimeDue(now, env.TIMEZONE || "Asia/Shanghai", config.notify_time)) {
     return { ok: true, sent: 0, message: "还没到设定的推送时间" };
   }
-  const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai", now);
-  const { results } = await env.DB.prepare(
-    "SELECT * FROM subscriptions WHERE status = 'active' AND type = 'subscription' ORDER BY expiry_date ASC"
-  ).all();
 
-  const due = [];
+  const candidates = [];
   for (const sub of results) {
     const hit = reminderDue(sub, today);
-    if (!hit) continue;
-    // 先占位再发送（占位键是档位 tier），防止定时任务和手动检查同时跑时重复推送
-    const claim = await env.DB.prepare(
-      "INSERT OR IGNORE INTO reminder_log (subscription_id, expiry_date, days_left, sent_date) VALUES (?, ?, ?, ?)"
-    ).bind(sub.id, sub.expiry_date, hit.tier, today).run();
-    if (claim.meta.changes > 0) due.push({ sub, daysLeft: hit.daysLeft, tier: hit.tier });
+    if (hit) candidates.push({ sub, daysLeft: hit.daysLeft, tier: hit.tier });
   }
+  // 先占位再发送（占位键是档位 tier），防止定时任务和手动检查同时跑时重复推送；
+  // 全部占位一条 batch 做完，不再逐条往返
+  const claims = candidates.length
+    ? await env.DB.batch(candidates.map(({ sub, tier }) => env.DB.prepare(
+        "INSERT OR IGNORE INTO reminder_log (subscription_id, expiry_date, days_left, sent_date) VALUES (?, ?, ?, ?)"
+      ).bind(sub.id, sub.expiry_date, tier, today)))
+    : [];
+  const due = candidates.filter((_, i) => claims[i].meta.changes > 0);
   if (!due.length) return { ok: true, sent: 0, message: "今天没有需要提醒的订阅" };
 
   // 按渠道上限分片（按行拼、不切断单条）：同日到期太多时整条超长会被渠道拒收、
@@ -669,8 +709,8 @@ async function handleApi(request, env, url) {
   const method = request.method;
 
   if (path === "/api/status" && method === "GET") {
-    const initialized = !!(await getSetting(env, "password_hash"));
-    return json({ ok: true, initialized, authed: initialized && (await isAuthed(env, request)), today });
+    const [stored, authed] = await Promise.all([getSetting(env, "password_hash"), isAuthed(env, request)]);
+    return json({ ok: true, initialized: !!stored, authed: !!stored && authed, today });
   }
 
   if (path === "/api/setup" && method === "POST") {
@@ -688,23 +728,49 @@ async function handleApi(request, env, url) {
   if (path === "/api/login" && method === "POST") {
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     const since = Date.now() - 15 * 60000;
-    await env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(since).run();
-    // 先记一次尝试再验密码（计数含自己这次）：并行发很多请求也绕不过 15 分钟 10 次
-    await env.DB.prepare("INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)").bind(ip, Date.now()).run();
-    const attempts = await env.DB.prepare(
-      "SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND attempted_at > ?"
-    ).bind(ip, since).first();
-    if (attempts.c > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
-
     const { password } = await readBody(request);
-    const stored = await getSetting(env, "password_hash");
+    // 清旧记录、记这次尝试、数次数、读密码哈希一条 batch 做完（以前四次往返）。
+    // 先记一次尝试再验密码（计数含自己这次）：并行发很多请求也绕不过 15 分钟 10 次
+    const [, , countRes, storedRes] = await env.DB.batch([
+      env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(since),
+      env.DB.prepare("INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)").bind(ip, Date.now()),
+      env.DB.prepare("SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND attempted_at > ?").bind(ip, since),
+      env.DB.prepare("SELECT value FROM settings WHERE key = 'password_hash'"),
+    ]);
+    if (countRes.results[0].c > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
+    const stored = storedRes.results[0]?.value;
     if (!stored) return fail("还没设置密码", 409);
     if (!(await verifyPassword(String(password || ""), stored))) {
       return fail("密码不对", 401);
     }
-    await env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip).run();
-    const cookie = await createSession(env, request);
+    // 清尝试记录和建会话也并成一条 batch
+    const { statements, cookie } = await prepareSession(env, request);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip),
+      ...statements,
+    ]);
     return json({ ok: true }, 200, { "set-cookie": cookie });
+  }
+
+  // 首页列表和导出：验登录与查数据并行，数据只在验过后才发出去，省一次串行往返
+  if (path === "/api/subscriptions" && method === "GET") {
+    const [authed, { results }] = await Promise.all([
+      isAuthed(env, request),
+      env.DB.prepare(
+        "SELECT * FROM subscriptions ORDER BY (status = 'cancelled'), (type = 'buyout'), expiry_date ASC, id ASC"
+      ).all(),
+    ]);
+    if (!authed) return fail("请先登录", 401);
+    return json({ ok: true, today, subscriptions: results.map((r) => presentSubscription(r, today)) });
+  }
+
+  if (path === "/api/export" && method === "GET") {
+    const [authed, { results }] = await Promise.all([
+      isAuthed(env, request),
+      env.DB.prepare("SELECT * FROM subscriptions ORDER BY expiry_date ASC").all(),
+    ]);
+    if (!authed) return fail("请先登录", 401);
+    return json({ ok: true, exported_at: new Date().toISOString(), subscriptions: results.map((r) => ({ ...r, currency: normalizeCurrency(r.currency) })) });
   }
 
   if (!(await isAuthed(env, request))) return fail("请先登录", 401);
@@ -727,46 +793,48 @@ async function handleApi(request, env, url) {
     const candidates = domain.startsWith("www.") || domain.split(".").length > 2
       ? [`https://${domain}/favicon.ico`, `https://www.${domain.replace(/^www\./, "")}/favicon.ico`]
       : [`https://www.${domain}/favicon.ico`, `https://${domain}/favicon.ico`];
-    for (const target of candidates) {
+    // 两个候选地址并行取、按优先顺序用，带超时不无限等
+    const fetched = await Promise.all(candidates.map(async (target) => {
       try {
-        const resp = await fetch(target, { redirect: "follow", cf: { cacheTtl: 86400, cacheEverything: true } });
+        const resp = await fetch(target, { redirect: "follow", cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
         const type = bitmapIconType(resp.headers.get("content-type"));
-        if (resp.ok && type) {
-          const buf = await resp.arrayBuffer();
-          if (buf.byteLength > 0 && buf.byteLength <= 512 * 1024) {
-            return iconResponse(buf, type, 604800);
-          }
-        }
-      } catch {}
-    }
+        if (!resp.ok || !type) return null;
+        const buf = await resp.arrayBuffer();
+        return buf.byteLength > 0 && buf.byteLength <= 512 * 1024 ? iconResponse(buf, type, 604800) : null;
+      } catch { return null; }
+    }));
+    const icon = fetched.find(Boolean);
+    if (icon) return icon;
     return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=86400" }); // 失败结果缓存 1 天，别每次打开页面都重新去外部查
-  }
-
-  if (path === "/api/subscriptions" && method === "GET") {
-    const { results } = await env.DB.prepare(
-      "SELECT * FROM subscriptions ORDER BY (status = 'cancelled'), (type = 'buyout'), expiry_date ASC, id ASC"
-    ).all();
-    return json({ ok: true, today, subscriptions: results.map((r) => presentSubscription(r, today)) });
   }
 
   if (path === "/api/subscriptions" && method === "POST") {
     const { value, error } = validateSubscription(await readBody(request), today);
     if (error) return fail(error);
     const now = Date.now();
-    const result = await env.DB.prepare(
+    // RETURNING 直接拿回整行，不再写完再查一次
+    const { results } = await env.DB.prepare(
       `INSERT INTO subscriptions (name, category, start_date, expiry_date, cycle_months, price, currency,
         auto_renew, status, reminder_days, payment_method, notes, icon_domain, type, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
     ).bind(value.name, value.category, value.start_date, value.expiry_date, value.cycle_months,
       value.price, value.currency, value.auto_renew, value.status, value.reminder_days,
       value.payment_method, value.notes, value.icon_domain, value.type, now, now).run();
-    const row = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ?").bind(result.meta.last_row_id).first();
-    return json({ ok: true, subscription: presentSubscription(row, today) }, 201);
+    return json({ ok: true, subscription: presentSubscription(results[0], today) }, 201);
   }
 
   const subMatch = /^\/api\/subscriptions\/(\d+)(\/renew)?$/.exec(path);
   if (subMatch) {
     const id = +subMatch[1];
+    if (method === "DELETE" && !subMatch[2]) {
+      // RETURNING 判断删没删到，不用先查一次再删
+      const [deleted] = await env.DB.batch([
+        env.DB.prepare("DELETE FROM subscriptions WHERE id = ? RETURNING id").bind(id),
+        env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ?").bind(id),
+      ]);
+      if (!deleted.results.length) return fail("订阅不存在", 404);
+      return json({ ok: true });
+    }
     const existing = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ?").bind(id).first();
     if (!existing) return fail("订阅不存在", 404);
 
@@ -785,10 +853,9 @@ async function handleApi(request, env, url) {
       }
       // 开始日一并更新为本周期起点（原到期日或今天取较晚者），进度条才不会越续越满；
       // 代价是不再保留最初订阅日，编辑表单里的开始日即本周期开始日
-      await env.DB.prepare("UPDATE subscriptions SET start_date = ?, expiry_date = ?, cycle_months = ?, price = ?, status = 'active', updated_at = ? WHERE id = ?")
+      const { results } = await env.DB.prepare("UPDATE subscriptions SET start_date = ?, expiry_date = ?, cycle_months = ?, price = ?, status = 'active', updated_at = ? WHERE id = ? RETURNING *")
         .bind(base, newExpiry, months, price, Date.now(), id).run();
-      const row = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ?").bind(id).first();
-      return json({ ok: true, subscription: presentSubscription(row, today) });
+      return json({ ok: true, subscription: presentSubscription(results[0], today) });
     }
 
     if (method === "PUT") {
@@ -807,23 +874,14 @@ async function handleApi(request, env, url) {
       }
       const { value, error } = validateSubscription(merged, today);
       if (error) return fail(error);
-      await env.DB.prepare(
+      const { results } = await env.DB.prepare(
         `UPDATE subscriptions SET name = ?, category = ?, start_date = ?, expiry_date = ?, cycle_months = ?,
           price = ?, currency = ?, auto_renew = ?, status = ?, reminder_days = ?, payment_method = ?,
-          notes = ?, icon_domain = ?, type = ?, updated_at = ? WHERE id = ?`
+          notes = ?, icon_domain = ?, type = ?, updated_at = ? WHERE id = ? RETURNING *`
       ).bind(value.name, value.category, value.start_date, value.expiry_date, value.cycle_months,
         value.price, value.currency, value.auto_renew, value.status, value.reminder_days,
         value.payment_method, value.notes, value.icon_domain, value.type, Date.now(), id).run();
-      const row = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ?").bind(id).first();
-      return json({ ok: true, subscription: presentSubscription(row, today) });
-    }
-
-    if (method === "DELETE") {
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM subscriptions WHERE id = ?").bind(id),
-        env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ?").bind(id),
-      ]);
-      return json({ ok: true });
+      return json({ ok: true, subscription: presentSubscription(results[0], today) });
     }
   }
 
@@ -894,11 +952,6 @@ async function handleApi(request, env, url) {
     await env.DB.prepare("DELETE FROM sessions").run();
     const cookie = await createSession(env, request);
     return json({ ok: true }, 200, { "set-cookie": cookie });
-  }
-
-  if (path === "/api/export" && method === "GET") {
-    const { results } = await env.DB.prepare("SELECT * FROM subscriptions ORDER BY expiry_date ASC").all();
-    return json({ ok: true, exported_at: new Date().toISOString(), subscriptions: results.map((r) => ({ ...r, currency: normalizeCurrency(r.currency) })) });
   }
 
   if (path === "/api/import" && method === "POST") {

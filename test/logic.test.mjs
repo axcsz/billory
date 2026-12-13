@@ -224,8 +224,13 @@ class FakeD1 {
       async first() { const row = db.prepare(sql).get(...params); return row ? { ...row } : null; },
       async all() { return { results: db.prepare(sql).all(...params).map((r) => ({ ...r })) }; },
       async run() {
+        // 和真 D1 一样：SELECT / RETURNING 的行放在 results 里
+        if (/^\s*SELECT/i.test(sql) || /RETURNING/i.test(sql)) {
+          const rows = db.prepare(sql).all(...params).map((r) => ({ ...r }));
+          return { results: rows, meta: { changes: rows.length, last_row_id: 0 } };
+        }
         const info = db.prepare(sql).run(...params);
-        return { meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
+        return { results: [], meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
       },
     };
     return stmt;
