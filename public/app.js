@@ -150,17 +150,12 @@ function render() {
   }
   const primary = pickPrimaryCurrency(byCurrency);
   const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
-  $("statMonthly").textContent = priceText(primaryMonthly, primary);
-  $("statCurrency").textContent = primary;
-  $("statYearly").textContent = `一年约 ${priceText(Math.round(primaryMonthly * 12), primary)}`;
-  const others = CURRENCY_ORDER.filter((code) => code !== primary && byCurrency.get(code)?.monthly > 0);
-  $("currencyPicker").hidden = !others.length;
-  if (others.length) {
-    if (!others.includes(selectedCurrency)) selectedCurrency = others[0];
-    $("currencySelect").innerHTML = others.map((code) => `<option value="${code}"${code === selectedCurrency ? " selected" : ""}>${code}</option>`).join("");
-    const monthly = byCurrency.get(selectedCurrency).monthly;
-    $("currencyDetail").innerHTML = `<span class="currency-detail-monthly">${esc(priceText(monthly, selectedCurrency))}<span class="currency-detail-per">/月</span></span><span class="currency-detail-yearly">一年约 ${esc(priceText(Math.round(monthly * 12), selectedCurrency))}</span>`;
-  }
+  const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
+  if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
+  $("currencySelect").innerHTML = (allCurrencies.length ? allCurrencies : [primary]).map((code) => `<option value="${code}"${code === selectedCurrency ? " selected" : ""}>${code}</option>`).join("");
+  const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
+  $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
+  $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
 
   const catMap = new Map();
   for (const s of active) {

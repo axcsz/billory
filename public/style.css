@@ -719,3 +719,10 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 /* 图表卡上下收窄 */
 .chart-card { padding: 14px 20px 8px; }
 .chart-sub { margin-bottom: 4px; }
+
+/* 币种下拉含人民币: 金额左, 圆润胶囊下拉右 */
+.hero-amount { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.currency-pill { appearance: none; -webkit-appearance: none; border: 1.5px solid var(--border-strong); background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23888' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 14px center; color: var(--text); font-size: 15px; font-weight: 650; padding: 9px 38px 9px 18px; border-radius: 999px; cursor: pointer; min-height: 0; }
+.currency-pill:hover { border-color: var(--muted); }
+.summary-side .mini-stats { margin-top: 4px; }
+.summary-side .summary-next { margin-top: 12px; }
