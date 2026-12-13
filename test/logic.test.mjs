@@ -212,7 +212,7 @@ test("reminderLine 价格带对币种符号", () => {
 // 覆盖最要紧的路径：提醒补发/失败重试/不重复、续费顺延、部分更新、登录限速、设置分渠道与清除、导入去重。
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
-import worker, { runReminders } from "../src/index.js";
+import worker, { runReminders, normalizeNotifyTime, isNotifyTimeDue } from "../src/index.js";
 
 class FakeD1 {
   constructor() { this.db = new DatabaseSync(":memory:"); }
@@ -891,4 +891,54 @@ test("通知密钥输入框默认打码（type=password）", async () => {
     assert.match(html, new RegExp(`<input type="password" id="${id}"`), id);
     assert.match(html, new RegExp(`data-toggle="${id}"`), id);
   }
+});
+
+test("推送时间校验：整 5 分钟才合法", () => {
+  assert.equal(normalizeNotifyTime("09:00"), "09:00");
+  assert.equal(normalizeNotifyTime("20:30"), "20:30");
+  assert.equal(normalizeNotifyTime("23:55"), "23:55");
+  assert.equal(normalizeNotifyTime("09:03"), null);
+  assert.equal(normalizeNotifyTime("24:00"), null);
+  assert.equal(normalizeNotifyTime("9点"), null);
+  assert.equal(normalizeNotifyTime(""), null);
+});
+
+test("推送时间窗口：到点后 1 小时内发，之前和之后不发（北京时间）", () => {
+  // 2026-12-13T01:00Z = 北京时间 09:00
+  assert.equal(isNotifyTimeDue(new Date("2026-12-13T00:55:00Z"), "Asia/Shanghai", "09:00"), false);
+  assert.equal(isNotifyTimeDue(new Date("2026-12-13T01:00:00Z"), "Asia/Shanghai", "09:00"), true);
+  assert.equal(isNotifyTimeDue(new Date("2026-12-13T01:59:00Z"), "Asia/Shanghai", "09:00"), true);
+  assert.equal(isNotifyTimeDue(new Date("2026-12-13T02:00:00Z"), "Asia/Shanghai", "09:00"), false);
+  assert.equal(isNotifyTimeDue(new Date("2026-12-13T12:30:00Z"), "Asia/Shanghai", "20:30"), true);
+});
+
+test("推送时间可保存/读取，填错报错且不改已存值", async () => {
+  const { env, cookie } = await setupEnv();
+  let r = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "telegram", notify_time: "20:30" } });
+  assert.equal(r.status, 200);
+  r = await call(env, "/api/settings", { cookie });
+  assert.equal(r.data.notify.notify_time, "20:30");
+  r = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "telegram", notify_time: "20:33" } });
+  assert.equal(r.status, 400);
+  r = await call(env, "/api/settings", { cookie });
+  assert.equal(r.data.notify.notify_time, "20:30");
+});
+
+test("定时触发没到推送时间不发且不占位，到点才发；手动检查不受限制", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "telegram", bot_token: "123:abc", chat_id: "42", notify_time: "20:30" },
+  });
+  insertDue(env, 1);
+  const restore = mockFetch(async () => Response.json({ ok: true, result: {} }));
+  try {
+    // 北京时间 09:00 定时触发：没到 20:30，不发
+    const today = todayInTimezone();
+    const early = await runReminders(env, { scheduled: true, now: new Date(`${today}T01:00:00Z`) });
+    assert.equal(early.sent, 0);
+    // 北京时间 20:30 定时触发：发（没被早上那次占位吞掉）
+    const due = await runReminders(env, { scheduled: true, now: new Date(`${today}T12:30:00Z`) });
+    assert.equal(due.sent, 1);
+  } finally { restore(); }
 });

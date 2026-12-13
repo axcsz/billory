@@ -159,6 +159,27 @@ export function todayInTimezone(tz = "Asia/Shanghai", now = new Date()) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+// 每天推送时间（北京时间，5 分钟一档）：Cron 每 5 分钟醒一次，到点后 1 小时窗口内发送，
+// 窗口内失败可重试，错过窗口等第二天补发，不会全天反复重试打扰渠道。
+export function normalizeNotifyTime(value) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value ?? "").trim());
+  if (!m || Number(m[2]) % 5 !== 0) return null;
+  return `${m[1]}:${m[2]}`;
+}
+
+export function isNotifyTimeDue(now, tz, notifyTime) {
+  const target = normalizeNotifyTime(notifyTime) || "09:00";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(now).map((p) => [p.type, p.value])
+  );
+  const cur = Number(parts.hour) * 60 + Number(parts.minute);
+  const [h, min] = target.split(":").map(Number);
+  const start = h * 60 + min;
+  return cur >= start && cur < start + 60;
+}
+
 export function diffDays(fromStr, toStr) {
   const a = parseDate(fromStr), b = parseDate(toStr);
   if (!a || !b) return NaN;
@@ -543,14 +564,18 @@ export function reminderDue(sub, today) {
   return { daysLeft, tier: Math.min(...tiers) };
 }
 
-export async function runReminders(env) {
+export async function runReminders(env, { scheduled = false, now = new Date() } = {}) {
   await ensureSchema(env);
   // 先读推送配置再占位：读配置抛错或渠道没配好时不占位，这一档提醒不会被永久吞掉
   const config = await getNotifyConfig(env);
   if (!config.channel || config.channel === "none") {
     return { ok: false, sent: 0, error: "还没配置提醒渠道" };
   }
-  const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai");
+  // 定时触发只在用户设定的推送时间窗口内发；手动「立即检查」不受时间限制
+  if (scheduled && !isNotifyTimeDue(now, env.TIMEZONE || "Asia/Shanghai", config.notify_time)) {
+    return { ok: true, sent: 0, message: "还没到设定的推送时间" };
+  }
+  const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai", now);
   const { results } = await env.DB.prepare(
     "SELECT * FROM subscriptions WHERE status = 'active' AND type = 'subscription' ORDER BY expiry_date ASC"
   ).all();
@@ -804,7 +829,7 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/settings" && method === "GET") {
     const config = await getNotifyConfig(env);
-    const masked = { channel: config.channel || "none" };
+    const masked = { channel: config.channel || "none", notify_time: normalizeNotifyTime(config.notify_time) || "09:00" };
     for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id"]) {
       masked[`has_${key}`] = !!config[key];
     }
@@ -834,8 +859,12 @@ async function handleApi(request, env, url) {
         if (u.protocol !== "https:" && !local) return fail("Webhook 地址应以 https:// 开头");
       }
     }
+    if (body.notify_time !== undefined && !normalizeNotifyTime(body.notify_time)) {
+      return fail("推送时间请填整 5 分钟，如 09:00、20:30");
+    }
     const current = await getNotifyConfig(env);
     const next = { ...current, channel };
+    if (body.notify_time !== undefined) next.notify_time = normalizeNotifyTime(body.notify_time);
     // 留空 = 不修改；传 null = 明确清除已保存的密钥/地址（所有渠道一致）
     for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id"]) {
       if (body[key] === null) delete next[key];
@@ -934,6 +963,6 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runReminders(env));
+    ctx.waitUntil(runReminders(env, { scheduled: true }));
   },
 };

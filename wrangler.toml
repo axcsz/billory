@@ -15,8 +15,8 @@ database_name = "subscription-manager"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
 [triggers]
-# UTC 01:00 = 北京时间 09:00，每天检查一次到期订阅。
-crons = ["0 1 * * *"]
+# 每 5 分钟醒一次，Worker 按设置里的推送时间（北京时间）决定发不发。
+crons = ["*/5 * * * *"]
 
 [vars]
 TIMEZONE = "Asia/Shanghai"

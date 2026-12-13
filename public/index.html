@@ -179,6 +179,9 @@
           <option value="webhook">通用 Webhook</option>
         </select>
       </label>
+      <label>每天推送时间（北京时间）
+        <input type="time" id="sNotifyTime" name="notify_time" step="300" value="09:00">
+      </label>
       <label data-channel-field="serverchan">Server酱 SendKey
         <input type="password" id="sSendkey" name="sendkey" autocomplete="off" spellcheck="false" autocapitalize="off">
         <button class="btn ghost toggle-secret" type="button" data-toggle="sSendkey" aria-pressed="false">显示</button>
@@ -210,7 +213,7 @@
           <button class="btn ghost danger-text clear-secret" type="button" data-clear="chat_id" hidden>清除已保存的 Chat ID</button>
         </label>
       </div>
-      <p class="muted small">已保存的密钥不会回显，留空表示不修改；填错了点「清除已保存的…」删掉再重填。企业微信和通用 Webhook 的地址分开保存，切换渠道不会串。每天北京时间 9 点自动检查并汇总发送一条提醒。</p>
+      <p class="muted small">已保存的密钥不会回显，留空表示不修改；填错了点「清除已保存的…」删掉再重填。企业微信和通用 Webhook 的地址分开保存，切换渠道不会串。每天到上面设定的时间自动检查并汇总发送一条提醒（5 分钟一档）。</p>
       <div class="dialog-actions left">
         <button class="btn" type="button" id="testNotifyBtn">保存并发送测试提醒（会先保存设置）</button>
         <button class="btn" type="button" id="runRemindersBtn">保存并立即检查到期</button>

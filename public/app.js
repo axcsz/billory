@@ -672,6 +672,7 @@ async function saveSettings() {
     method: "POST",
     body: JSON.stringify({
       channel: $("sChannel").value,
+      notify_time: $("sNotifyTime").value,
       sendkey: $("sSendkey").value,
       token: $("sToken").value,
       wecom_webhook: $("sWecomWebhook").value,
@@ -712,6 +713,7 @@ $("settingsBtn").addEventListener("click", async () => {
   }
   savedChannel = data.notify.channel || "none";
   $("sChannel").value = savedChannel;
+  $("sNotifyTime").value = data.notify.notify_time || "09:00";
   for (const id of [...Object.keys(SECRET_FIELDS), "sCurrentPassword", "sNewPassword"]) {
     $(id).value = "";
     if (id !== "sChatId") $(id).type = "password";
