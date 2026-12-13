@@ -1,0 +1,795 @@
+import {
+  CURRENCY_ORDER, normalizeCurrency, priceText, cycleLabel, addMonths,
+  pickPrimaryCurrency, categorySelection, isExpiryManual, changedFields,
+} from "./logic.js";
+
+const $ = (id) => document.getElementById(id);
+let subscriptions = [];
+let today = "";
+let filter = "all";
+let initialized = true;
+
+function setBusy(btn, busy, busyText) {
+  if (!btn) return;
+  if (busy) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = busyText;
+    btn.disabled = true;
+  } else {
+    btn.textContent = btn.dataset.label || btn.textContent;
+    btn.disabled = false;
+  }
+}
+
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { "content-type": "application/json" },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    // 会话过期了就回到登录页，别停在旧数据上
+    if (res.status === 401 && !["/api/login", "/api/setup", "/api/password"].includes(path)) {
+      subscriptions = [];
+      showAuth();
+    }
+    throw new Error(data.error || `请求失败（${res.status}）`);
+  }
+  return data;
+}
+
+function shortDate(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const thisYear = Number(today.slice(0, 4));
+  return y === thisYear ? `${m}月${d}日` : `${y}年${m}月${d}日`;
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+const AVATAR_COLORS = [
+  ["#f3e9e2", "#9a4a2f"], ["#e8ede4", "#4c6b52"], ["#f0ead8", "#8a6d2f"],
+  ["#e6eaee", "#46586a"], ["#efe6e0", "#7d5548"], ["#e9e7df", "#5c5a4e"],
+  ["#f2e7e4", "#96504a"], ["#e7ece7", "#3f6b5e"],
+];
+
+// 常见 app 名字 -> 官网域名，用来自动取图标；识别不到可用彩色字头像，或在编辑里手填域名
+const ICON_DOMAINS = {
+  "爱奇艺": "iqiyi.com", "腾讯视频": "v.qq.com", "优酷": "youku.com", "哔哩哔哩": "bilibili.com",
+  "bilibili": "bilibili.com", "b站": "bilibili.com", "芒果tv": "mgtv.com", "芒果": "mgtv.com",
+  "网易云音乐": "music.163.com", "qq音乐": "y.qq.com", "酷狗": "kugou.com", "酷我": "kuwo.cn",
+  "喜马拉雅": "ximalaya.com", "百度网盘": "baidu.com", "阿里云盘": "aliyundrive.com",
+  "夸克": "quark.cn", "迅雷": "xunlei.com", "115": "115.com", "天翼云盘": "cloud.189.cn",
+  "icloud": "icloud.com", "apple": "apple.com", "苹果": "apple.com", "netflix": "netflix.com",
+  "spotify": "spotify.com", "youtube": "youtube.com", "disney": "disneyplus.com",
+  "chatgpt": "chatgpt.com", "claude": "claude.ai", "微信": "weixin.qq.com", "支付宝": "alipay.com",
+  "淘宝": "taobao.com", "京东": "jd.com", "拼多多": "pinduoduo.com", "知乎": "zhihu.com",
+  "微博": "weibo.com", "小红书": "xiaohongshu.com", "抖音": "douyin.com", "wps": "wps.cn",
+  "office": "microsoft.com", "微软": "microsoft.com", "notion": "notion.so",
+  "得到": "dedao.cn", "帆书": "fanshu.com", "樊登": "fanshu.com", "keep": "gotokeep.com",
+  "饿了么": "ele.me", "美团": "meituan.com", "高德": "amap.com", "滴滴": "didiglobal.com",
+  "12306": "12306.cn", "学习强国": "xuexi.cn",
+};
+
+function iconDomainFor(sub) {
+  if (sub.icon_domain) return sub.icon_domain;
+  const name = sub.name.toLowerCase().replace(/\s+/g, "");
+  for (const [key, domain] of Object.entries(ICON_DOMAINS)) {
+    if (name.includes(key)) return domain;
+  }
+  return "";
+}
+
+function avatar(sub) {
+  let hash = 0;
+  for (const ch of sub.name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  const [bg, fg] = AVATAR_COLORS[hash % AVATAR_COLORS.length];
+  const initial = esc([...sub.name][0] || "?");
+  const domain = iconDomainFor(sub);
+  const img = `<img class="avatar-img" src="/api/icon?name=${encodeURIComponent(sub.name)}&domain=${encodeURIComponent(domain)}" alt="" width="46" height="46" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.remove()">`;
+  return `<div class="avatar" style="--avatar-bg:${bg};--avatar-fg:${fg}" aria-hidden="true"><span>${initial}</span>${img}</div>`;
+}
+
+
+// 分类列表只在 index.html 的下拉选项里维护一份，这里派生，避免两处改漏一处
+const CATEGORIES = [...$("fCategory").options].map((o) => o.value).filter((v) => v && v !== "__custom__");
+const isBuyout = (s) => s.type === "buyout";
+
+function daysBadge(sub) {
+  if (isBuyout(sub)) return `<span class="badge ok">买断</span>`;
+  if (sub.status === "cancelled") return `<span class="badge grey">已停订</span>`;
+  if (sub.days_left < 0) return `<span class="badge danger">已过期 ${-sub.days_left} 天</span>`;
+  if (sub.days_left === 0) return `<span class="badge danger">今天到期</span>`;
+  if (sub.days_left <= 7) return `<span class="badge warn">剩 ${sub.days_left} 天</span>`;
+  return `<span class="badge ok">剩 ${sub.days_left} 天</span>`;
+}
+
+function cycleProgress(sub) {
+  const total = (Date.parse(sub.expiry_date) - Date.parse(sub.start_date)) / 86400000;
+  if (!total || total <= 0) return today >= sub.expiry_date ? 100 : 0;
+  const elapsed = (Date.parse(today) - Date.parse(sub.start_date)) / 86400000;
+  return Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
+}
+
+function render() {
+  const active = subscriptions.filter((s) => s.status === "active" && !isBuyout(s));
+  $("statActive").textContent = active.length;
+  const soonCount = active.filter((s) => s.days_left >= 0 && s.days_left <= 7).length;
+  const expiredCount = active.filter((s) => s.days_left < 0).length;
+  $("statSoon").textContent = soonCount;
+  $("statExpired").textContent = expiredCount;
+  $("statSoon").closest(".stat").classList.toggle("zero", soonCount === 0);
+  $("statExpired").closest(".stat").classList.toggle("zero", expiredCount === 0);
+  // 按币种分别算月费，绝不混加（不做汇率换算）；主数字优先人民币，没有人民币订阅时用条数最多的币种
+  const byCurrency = new Map();
+  for (const s of active) {
+    const code = normalizeCurrency(s.currency);
+    const entry = byCurrency.get(code) || { monthly: 0, count: 0 };
+    entry.monthly += s.monthly_cost || 0;
+    entry.count += 1;
+    byCurrency.set(code, entry);
+  }
+  const primary = pickPrimaryCurrency(byCurrency);
+  const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
+  $("statMonthly").textContent = priceText(primaryMonthly, primary);
+  $("statYearly").textContent = "一年约 " + priceText(Math.round(primaryMonthly * 12), primary);
+  const others = CURRENCY_ORDER.filter((code) => code !== primary && byCurrency.get(code)?.monthly > 0);
+  $("statOtherCurrencies").hidden = !others.length;
+  if (others.length) {
+    $("statOtherCurrencies").textContent = "另有 "
+      + others.map((code) => `${priceText(byCurrency.get(code).monthly, code)}/月`).join(" · ")
+      + "（一年约 " + others.map((code) => priceText(Math.round(byCurrency.get(code).monthly * 12), code)).join(" · ") + "）";
+  }
+
+  const keyword = $("searchInput").value.trim().toLowerCase();
+  // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
+  const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
+  $("sortNote").textContent = subscriptions.some(isBuyout)
+    ? "按到期日排序，快到期的在前面；买断排在订阅后面"
+    : "按到期日排序，快到期的在前面";
+  let list = [...subscriptions]
+    .sort((a, b) => group(a) - group(b)
+      || (group(a) === 1 ? b.start_date.localeCompare(a.start_date) : (a.days_left ?? 0) - (b.days_left ?? 0)))
+    .filter((s) => {
+    if (keyword && !s.name.toLowerCase().includes(keyword) && !(s.category || "").toLowerCase().includes(keyword)) return false;
+    if (filter === "soon") return !isBuyout(s) && s.status === "active" && s.days_left >= 0 && s.days_left <= 30;
+    if (filter === "expired") return !isBuyout(s) && s.status === "active" && s.days_left < 0;
+    if (filter === "cancelled") return s.status === "cancelled";
+    if (filter === "buyout") return isBuyout(s);
+    return true;
+  });
+
+  $("emptyHint").hidden = list.length > 0;
+  if (!list.length) {
+    const msg = !subscriptions.length
+      ? "还没有订阅。录入第一个，快到期时这里会提醒你续费。"
+      : keyword
+        ? `没找到包含「${$("searchInput").value.trim()}」的订阅。`
+        : { soon: "未来 30 天内没有要到期的订阅，安心。", expired: "没有已过期的订阅。", cancelled: "没有已停订的订阅。", buyout: "还没有买断的软件，添加时选「买断」就会出现在这里。" }[filter]
+          || "这个分类下暂时没有订阅。";
+    const action = !subscriptions.length
+      ? `<button class="btn primary" type="button" data-empty-action="add">添加订阅</button>`
+      : keyword
+        ? `<button class="btn" type="button" data-empty-action="clear-search">清除搜索</button>`
+        : `<button class="btn" type="button" data-empty-action="show-all">看全部订阅</button>`;
+    $("emptyHint").innerHTML = `<p>${esc(msg)}</p>${action}`;
+  }
+  $("searchClear").hidden = !$("searchInput").value;
+
+  $("list").innerHTML = list.map((s) => {
+    if (isBuyout(s)) {
+      const meta = [
+        s.category ? esc(s.category) : "",
+        `<span class="expiry">${esc(shortDate(s.start_date))}购买</span>`,
+        s.price ? esc(`${priceText(s.price, s.currency)} 买断`) : "",
+        s.payment_method ? esc(s.payment_method) : "",
+        s.notes ? esc(s.notes) : "",
+      ].filter(Boolean).join(" · ");
+      return `
+      <article class="item buyout">
+        <div class="item-top">
+          ${avatar(s)}
+          <div class="item-main">
+            <h3 class="item-name">${esc(s.name)} ${daysBadge(s)}</h3>
+            <div class="item-meta">${meta}</div>
+          </div>
+        </div>
+        <div class="item-actions">
+          <button class="btn edit-wide" data-action="edit" data-id="${s.id}">编辑</button>
+          <button class="btn ghost danger-text" data-action="delete" data-id="${s.id}">删除</button>
+        </div>
+      </article>`;
+    }
+    const cls = s.status === "cancelled" ? "cancelled"
+      : s.days_left < 0 ? "expired"
+      : s.days_left <= 7 ? "soon" : "";
+    const meta = [
+      s.category ? esc(s.category) : "",
+      `<span class="expiry">${esc(shortDate(s.expiry_date))}到期</span>`,
+      s.price ? esc(`${priceText(s.price, s.currency)}/${cycleLabel(s.cycle_months)}`) : "",
+      s.auto_renew ? "自动续费中" : "未开自动续费",
+      s.payment_method ? esc(s.payment_method) : "",
+      s.notes ? esc(s.notes) : "",
+    ].filter(Boolean).join(" · ");
+    const pct = cycleProgress(s);
+    return `
+      <article class="item ${cls}">
+        <div class="item-top">
+          ${avatar(s)}
+          <div class="item-main">
+            <h3 class="item-name">${esc(s.name)} ${daysBadge(s)}</h3>
+            <div class="item-meta">${meta}</div>
+            <div class="progress-row">
+              <div class="progress" role="progressbar" aria-label="本周期已用 ${pct}%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="transform:scaleX(${pct / 100})"></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${s.status === "active"
+            ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${s.id}">续费</button>`
+            : `<button class="btn primary" data-action="resume" data-id="${s.id}">恢复</button>`}
+          <button class="btn" data-action="edit" data-id="${s.id}">编辑</button>
+          ${s.status === "active" ? `<button class="btn ghost" data-action="cancel" data-id="${s.id}">停订</button>` : ""}
+          <button class="btn ghost danger-text" data-action="delete" data-id="${s.id}">删除</button>
+        </div>
+      </article>`;
+  }).join("");
+}
+
+async function loadSubscriptions() {
+  try {
+    const data = await api("/api/subscriptions");
+    subscriptions = data.subscriptions;
+    today = data.today;
+    render();
+  } catch (err) {
+    $("list").innerHTML = "";
+    $("emptyHint").hidden = false;
+    $("emptyHint").innerHTML = `<p>列表没加载出来（${esc(err.message)}），检查网络后再试。</p><button class="btn primary" type="button" data-empty-action="retry">重新加载</button>`;
+  }
+}
+
+function showApp() {
+  $("loadingHint").hidden = true;
+  $("authCard").hidden = true;
+  $("appSection").hidden = false;
+  $("topActions").hidden = false;
+}
+
+function showAuth() {
+  $("loadingHint").hidden = true;
+  $("authCard").hidden = false;
+  $("appSection").hidden = true;
+  $("topActions").hidden = true;
+  $("authTitle").textContent = initialized ? "登录" : "第一次使用，设置密码";
+  $("authHint").textContent = initialized
+    ? "输入你设置的密码。"
+    : "给这个订阅管家设置一个登录密码，以后打开都要输它。";
+  $("authSubmit").textContent = initialized ? "登录" : "设置密码并进入";
+  $("authPassword").autocomplete = initialized ? "current-password" : "new-password";
+  // 首次设密码要输两遍确认：输错一位就锁死自己，只能去数据库删密码重设
+  $("authConfirmLabel").hidden = initialized;
+  $("authPasswordConfirm").required = !initialized;
+}
+
+async function init() {
+  const params = new URLSearchParams(location.search);
+  if (["soon", "expired", "cancelled", "buyout"].includes(params.get("filter"))) setFilter(params.get("filter"));
+  if (params.get("q")) $("searchInput").value = params.get("q");
+  const status = await api("/api/status");
+  initialized = status.initialized;
+  today = status.today;
+  if (status.authed) {
+    showApp();
+    await loadSubscriptions();
+  } else {
+    showAuth();
+  }
+}
+
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("authError").hidden = true;
+  if (!initialized && $("authPassword").value !== $("authPasswordConfirm").value) {
+    $("authError").textContent = "两次输入的密码不一样，检查一下再提交。";
+    $("authError").hidden = false;
+    $("authPasswordConfirm").focus();
+    return;
+  }
+  setBusy($("authSubmit"), true, initialized ? "登录中…" : "设置中…");
+  try {
+    await api(initialized ? "/api/login" : "/api/setup", {
+      method: "POST",
+      body: JSON.stringify({ password: $("authPassword").value }),
+    });
+    initialized = true;
+    showApp();
+    await loadSubscriptions();
+  } catch (err) {
+    $("authError").textContent = err.message;
+    $("authError").hidden = false;
+    $("authPassword").focus();
+  } finally {
+    setBusy($("authSubmit"), false);
+  }
+});
+
+$("logoutBtn").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST" }).catch(() => {});
+  subscriptions = [];
+  showAuth();
+});
+
+function syncUrl() {
+  const params = new URLSearchParams();
+  if (filter !== "all") params.set("filter", filter);
+  const q = $("searchInput").value.trim();
+  if (q) params.set("q", q);
+  const qs = params.toString();
+  history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+}
+
+function setFilter(next) {
+  filter = next;
+  document.querySelectorAll("#filterTabs button").forEach((b) => {
+    const on = b.dataset.filter === next;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+}
+
+$("searchInput").addEventListener("input", () => { render(); syncUrl(); });
+$("searchClear").addEventListener("click", () => {
+  $("searchInput").value = "";
+  render(); syncUrl();
+  $("searchInput").focus();
+});
+$("filterTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-filter]");
+  if (!btn) return;
+  setFilter(btn.dataset.filter);
+  render(); syncUrl();
+});
+$("emptyHint").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-empty-action]");
+  if (!btn) return;
+  if (btn.dataset.emptyAction === "retry") loadSubscriptions();
+  else if (btn.dataset.emptyAction === "add") openEdit();
+  else if (btn.dataset.emptyAction === "clear-search") $("searchClear").click();
+  else { setFilter("all"); render(); syncUrl(); }
+});
+
+// ---------- 添加 / 编辑 ----------
+
+let expiryManual = false;
+function syncExpiry() {
+  if (expiryManual) return;
+  const start = $("fStart").value;
+  if (start) $("fExpiry").value = addMonths(start, parseInt($("fCycle").value, 10));
+}
+$("fStart").addEventListener("change", syncExpiry);
+$("fCycle").addEventListener("change", syncExpiry);
+$("fExpiry").addEventListener("change", () => { expiryManual = true; });
+
+function formType() {
+  return document.querySelector('input[name="fType"]:checked').value;
+}
+function syncTypeFields() {
+  const buyout = formType() === "buyout";
+  for (const id of ["cycleLabel", "expiryLabel", "reminderLabel", "autoRenewLabel"]) $(id).hidden = buyout;
+  $("startLabel").textContent = buyout ? "购买日期 *" : "订阅开始日 *";
+  const editing = !!$("fId").value;
+  $("editTitle").textContent = (editing ? "编辑" : "添加") + (buyout ? "买断" : "订阅");
+}
+let prevFormType = "subscription";
+document.querySelectorAll('input[name="fType"]').forEach((r) => r.addEventListener("change", () => {
+  // 从买断切回订阅：到期日按开始日+时长自动填、提前提醒恢复默认，别留一条过期且不提醒的哑弹
+  if (formType() === "subscription" && prevFormType === "buyout") {
+    if ($("fStart").value) $("fExpiry").value = addMonths($("fStart").value, parseInt($("fCycle").value, 10));
+    expiryManual = false;
+    if (!$("fReminder").value.trim()) $("fReminder").value = "7,3,1,0";
+  }
+  prevFormType = formType();
+  syncTypeFields();
+}));
+
+function syncPriceLimits() {
+  const jpy = $("fCurrency").value === "JPY";
+  $("fPrice").max = jpy ? "100000000" : "1000000";
+  $("fPrice").step = jpy ? "1" : "0.01";
+}
+$("fCurrency").addEventListener("change", syncPriceLimits);
+
+function syncCategoryCustom() {
+  $("customCategoryLabel").hidden = $("fCategory").value !== "__custom__";
+}
+$("fCategory").addEventListener("change", syncCategoryCustom);
+
+function categoryValue() {
+  return $("fCategory").value === "__custom__"
+    ? ($("fCategoryCustom").value.trim() || "其他")
+    : $("fCategory").value;
+}
+
+function openEdit(sub = null) {
+  document.querySelector(`input[name="fType"][value="${sub && isBuyout(sub) ? "buyout" : "subscription"}"]`).checked = true;
+  $("editError").hidden = true;
+  fieldError("fName", "nameError", "");
+  fieldError("fExpiry", "expiryError", "");
+  // 到期日是按开始日+时长自动算的就继续联动；手改过的才锁定不覆盖
+  expiryManual = isExpiryManual(sub);
+  fieldError("fIconDomain", "iconDomainError", "");
+  $("fId").value = sub ? sub.id : "";
+  $("fName").value = sub ? sub.name : "";
+  const catSel = categorySelection(sub ? sub.category : "", CATEGORIES);
+  $("fCategory").value = catSel.select;
+  $("fCategoryCustom").value = catSel.custom;
+  syncCategoryCustom();
+  $("fPrice").value = sub ? sub.price : "";
+  $("fCurrency").value = sub ? normalizeCurrency(sub.currency) : "CNY";
+  $("fStart").value = sub ? sub.start_date : today;
+  const cycleValue = sub ? String(sub.cycle_months) : "1";
+  if (![...$("fCycle").options].some((o) => o.value === cycleValue)) {
+    const opt = document.createElement("option");
+    opt.value = cycleValue;
+    opt.textContent = `${cycleValue} 个月`;
+    $("fCycle").appendChild(opt);
+  }
+  $("fCycle").value = cycleValue;
+  $("fExpiry").value = sub && !isBuyout(sub) ? sub.expiry_date : sub ? "" : addMonths(today, 1);
+  $("fReminder").value = sub ? sub.reminder_days : "7,3,1,0";
+  $("fPayment").value = sub ? sub.payment_method : "";
+  $("fAutoRenew").checked = sub ? !!sub.auto_renew : false;
+  $("fIconDomain").value = sub ? (sub.icon_domain || "") : "";
+  $("fNotes").value = sub ? sub.notes : "";
+  prevFormType = formType();
+  syncPriceLimits();
+  syncTypeFields();
+  // 记下打开弹窗时的原记录，保存时只发改过的字段（双设备不互相覆盖）
+  editOriginal = sub ? {
+    name: sub.name, category: sub.category || "", type: sub.type,
+    price: sub.price, start_date: sub.start_date, cycle_months: sub.cycle_months,
+    expiry_date: isBuyout(sub) ? "" : sub.expiry_date,
+    reminder_days: sub.reminder_days || "", payment_method: sub.payment_method || "",
+    auto_renew: !!sub.auto_renew, icon_domain: sub.icon_domain || "",
+    notes: sub.notes || "", status: sub.status, currency: normalizeCurrency(sub.currency),
+  } : null;
+  $("editDialog").showModal();
+  editSnapshot = editFormSnapshot();
+  if (matchMedia("(pointer: fine)").matches) $("fName").focus();
+}
+
+let editSnapshot = "";
+let editOriginal = null;
+function editFormSnapshot() {
+  return ["fName","fCategory","fCategoryCustom","fCurrency","fPrice","fStart","fCycle","fExpiry","fReminder","fPayment","fIconDomain","fNotes"]
+    .map((id) => $(id).value).join("\u0001") + "|" + $("fAutoRenew").checked + "|" + formType();
+}
+function closeEdit() {
+  if (editFormSnapshot() !== editSnapshot
+      && !confirm("有没保存的修改，确定放弃吗？")) return;
+  $("editDialog").close();
+}
+$("editDialog").addEventListener("cancel", (e) => {
+  if (editFormSnapshot() !== editSnapshot
+      && !confirm("有没保存的修改，确定放弃吗？")) e.preventDefault();
+});
+
+$("addBtn").addEventListener("click", () => openEdit());
+$("editCancel").addEventListener("click", closeEdit);
+
+function fieldError(inputId, errorId, msg) {
+  const input = $(inputId), err = $(errorId);
+  if (msg) {
+    err.textContent = msg; err.hidden = false;
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    return false;
+  }
+  err.hidden = true;
+  input.removeAttribute("aria-invalid");
+  return true;
+}
+
+$("editForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!fieldError("fName", "nameError", $("fName").value.trim() ? "" : "软件名字不能为空，填上再保存。")) return;
+  const buyout = formType() === "buyout";
+  if (!fieldError("fExpiry", "expiryError",
+      buyout ? ""
+        : !$("fStart").value || !$("fExpiry").value
+          ? "开始日和到期日都要填。"
+          : $("fExpiry").value < $("fStart").value
+            ? "到期日比开始日还早，检查一下日期。" : "")) return;
+  const id = $("fId").value;
+  const existing = subscriptions.find((s) => String(s.id) === id);
+  const payload = {
+    name: $("fName").value,
+    category: categoryValue(),
+    type: formType(),
+    price: Number($("fPrice").value) || 0,
+    start_date: $("fStart").value,
+    cycle_months: parseInt($("fCycle").value, 10),
+    expiry_date: $("fExpiry").value,
+    reminder_days: $("fReminder").value,
+    payment_method: $("fPayment").value,
+    auto_renew: $("fAutoRenew").checked,
+    icon_domain: $("fIconDomain").value,
+    notes: $("fNotes").value,
+    status: existing ? existing.status : "active",
+    currency: $("fCurrency").value,
+  };
+  // 编辑只发改过的字段，没改动就不发请求
+  const toSend = id && editOriginal ? changedFields(editOriginal, payload) : payload;
+  if (id && !Object.keys(toSend).length) {
+    editSnapshot = editFormSnapshot();
+    $("editDialog").close();
+    toast("没有改动");
+    return;
+  }
+  setBusy($("editSave"), true, "保存中…");
+  try {
+    await api(id ? `/api/subscriptions/${id}` : "/api/subscriptions", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(toSend),
+    });
+    editSnapshot = editFormSnapshot();
+    $("editDialog").close();
+    toast(id ? "已保存" : "已添加");
+    await loadSubscriptions();
+  } catch (err) {
+    if (err.message.includes("官网域名")) {
+      fieldError("fIconDomain", "iconDomainError", err.message);
+    } else {
+      $("editError").textContent = err.message;
+      $("editError").hidden = false;
+    }
+  } finally {
+    setBusy($("editSave"), false);
+  }
+});
+
+$("list").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn || btn.disabled) return;
+  const sub = subscriptions.find((s) => String(s.id) === btn.dataset.id);
+  if (!sub) return;
+  btn.disabled = true;
+  try {
+    if (btn.dataset.action === "edit") {
+      openEdit(sub);
+    } else if (btn.dataset.action === "renew") {
+      const base = sub.days_left < 0 ? today : sub.expiry_date;
+      const next = addMonths(base, sub.cycle_months);
+      if (!confirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${cycleLabel(sub.cycle_months)}，` : ""}到期日将延到 ${shortDate(next)}。`)) return;
+      const data = await api(`/api/subscriptions/${sub.id}/renew`, { method: "POST", body: "{}" });
+      toast(`${sub.name} 已续费，到期日延到 ${shortDate(data.subscription.expiry_date)}`);
+      await loadSubscriptions();
+    } else if (btn.dataset.action === "cancel" || btn.dataset.action === "resume") {
+      // 只传 status，后端合并现有记录，旧页面不会覆盖别处的新改动
+      await api(`/api/subscriptions/${sub.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: btn.dataset.action === "cancel" ? "cancelled" : "active" }),
+      });
+      toast(btn.dataset.action === "cancel" ? "已标为停订，不再提醒；点「恢复」可撤销" : "已恢复订阅");
+      await loadSubscriptions();
+    } else if (btn.dataset.action === "delete") {
+      if (!confirm(`确定删除「${sub.name}」吗？删除后不能恢复。`)) return;
+      await api(`/api/subscriptions/${sub.id}`, { method: "DELETE" });
+      toast("已删除");
+      await loadSubscriptions();
+    }
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------- 设置 ----------
+
+function syncChannelFields() {
+  const channel = $("sChannel").value;
+  document.querySelectorAll("[data-channel-field]").forEach((el) => {
+    el.hidden = !el.dataset.channelField.split(" ").includes(channel);
+  });
+}
+$("sChannel").addEventListener("change", syncChannelFields);
+
+function settingsNotice(msg, isError = false) {
+  const el = $("settingsNotice");
+  el.textContent = msg;
+  el.className = isError ? "error" : "notice";
+  el.hidden = false;
+}
+
+async function saveSettings() {
+  await api("/api/settings", {
+    method: "POST",
+    body: JSON.stringify({
+      channel: $("sChannel").value,
+      sendkey: $("sSendkey").value,
+      token: $("sToken").value,
+      wecom_webhook: $("sWecomWebhook").value,
+      webhook: $("sWebhook").value,
+      bot_token: $("sBotToken").value,
+      chat_id: $("sChatId").value,
+    }),
+  });
+  savedChannel = $("sChannel").value;
+  const data = await api("/api/settings");
+  refreshSecretHints(data.notify);
+}
+
+let savedChannel = "none";
+const SECRET_FIELDS = { sSendkey: "sendkey", sToken: "token", sWecomWebhook: "wecom_webhook", sWebhook: "webhook", sBotToken: "bot_token", sChatId: "chat_id" };
+const SECRET_PLACEHOLDERS = {
+  sSendkey: "SCT 开头的一串", sToken: "在 pushplus.plus 复制",
+  sWecomWebhook: "https://qyapi.weixin.qq.com/…", sWebhook: "https://…",
+  sBotToken: "", sChatId: "",
+};
+
+function refreshSecretHints(notify) {
+  for (const [id, key] of Object.entries(SECRET_FIELDS)) {
+    $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改" : SECRET_PLACEHOLDERS[id];
+  }
+  document.querySelectorAll("[data-clear]").forEach((btn) => {
+    btn.hidden = !notify[`has_${btn.dataset.clear}`];
+  });
+}
+
+$("settingsBtn").addEventListener("click", async () => {
+  let data;
+  try {
+    data = await api("/api/settings");
+  } catch (err) {
+    toast("设置没打开：" + err.message);
+    return;
+  }
+  savedChannel = data.notify.channel || "none";
+  $("sChannel").value = savedChannel;
+  for (const id of [...Object.keys(SECRET_FIELDS), "sCurrentPassword", "sNewPassword"]) {
+    $(id).value = "";
+  }
+  refreshSecretHints(data.notify);
+  $("settingsNotice").hidden = true;
+  syncChannelFields();
+  $("settingsDialog").showModal();
+});
+
+$("settingsClose").addEventListener("click", () => $("settingsDialog").close());
+
+// 清除已保存的密钥/地址：传 null 表示删除（留空只是不修改）。渠道保持已保存的那个，不顺带改设置。
+document.querySelectorAll("[data-clear]").forEach((btn) => {
+  btn.addEventListener("click", async (e) => {
+    e.preventDefault();
+    if (!confirm(`确定${btn.textContent}吗？清除后提醒会发不出去，需要重新填写。`)) return;
+    btn.disabled = true;
+    try {
+      await api("/api/settings", {
+        method: "POST",
+        body: JSON.stringify({ channel: savedChannel, [btn.dataset.clear]: null }),
+      });
+      const data = await api("/api/settings");
+      refreshSecretHints(data.notify);
+      settingsNotice("已清除，重新填写后记得保存设置。");
+    } catch (err) {
+      settingsNotice(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
+
+$("settingsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  setBusy($("settingsSave"), true, "保存中…");
+  try {
+    await saveSettings();
+    toast("设置已保存");
+    $("settingsDialog").close();
+  } catch (err) {
+    settingsNotice(err.message, true);
+  } finally {
+    setBusy($("settingsSave"), false);
+  }
+});
+
+$("testNotifyBtn").addEventListener("click", async () => {
+  setBusy($("testNotifyBtn"), true, "发送中…");
+  try {
+    await saveSettings();
+    const data = await api("/api/settings/test-notify", { method: "POST", body: "{}" });
+    settingsNotice(data.message + "，去看看手机收到没有。");
+  } catch (err) {
+    settingsNotice(err.message, true);
+  } finally {
+    setBusy($("testNotifyBtn"), false);
+  }
+});
+
+$("runRemindersBtn").addEventListener("click", async () => {
+  setBusy($("runRemindersBtn"), true, "检查中…");
+  try {
+    await saveSettings();
+    const data = await api("/api/reminders/run", { method: "POST", body: "{}" });
+    settingsNotice(data.message);
+  } catch (err) {
+    settingsNotice(err.message, true);
+  } finally {
+    setBusy($("runRemindersBtn"), false);
+  }
+});
+
+$("changePasswordBtn").addEventListener("click", async () => {
+  setBusy($("changePasswordBtn"), true, "修改中…");
+  try {
+    await api("/api/password", {
+      method: "POST",
+      body: JSON.stringify({
+        current_password: $("sCurrentPassword").value,
+        new_password: $("sNewPassword").value,
+      }),
+    });
+    settingsNotice("密码已修改，其他设备需要重新登录。");
+  } catch (err) {
+    settingsNotice(err.message, true);
+  } finally {
+    setBusy($("changePasswordBtn"), false);
+  }
+});
+
+$("exportBtn").addEventListener("click", async () => {
+  let data;
+  try {
+    data = await api("/api/export");
+  } catch (err) {
+    settingsNotice("导出失败：" + err.message, true);
+    return;
+  }
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `subscriptions-backup-${today}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+$("importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    let data;
+    try { data = JSON.parse(await file.text()); }
+    catch { throw new Error("这个文件不是有效的备份文件，请选之前导出的 JSON。"); }
+    const result = await api("/api/import", { method: "POST", body: JSON.stringify(data) });
+    const extra = [
+      result.duplicates ? `跳过重复 ${result.duplicates} 条` : "",
+      result.skipped ? `跳过无效 ${result.skipped} 条` : "",
+      result.over_limit ? `超过 1000 条上限、没导入 ${result.over_limit} 条` : "",
+    ].filter(Boolean).join("，");
+    settingsNotice(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}。`
+      + (result.imported ? "如果导入的是旧备份，续费过的订阅可能以旧到期日重复出现，请核对一下列表。" : ""));
+    await loadSubscriptions();
+  } catch (err) {
+    settingsNotice("导入失败：" + err.message, true);
+  }
+  e.target.value = "";
+});
+
+init().catch((err) => {
+  showAuth();
+  $("authError").textContent = "连不上服务器，请刷新页面再试。（" + err.message + "）";
+  $("authError").hidden = false;
+});
