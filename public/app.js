@@ -470,20 +470,41 @@ function openEdit(sub = null) {
   if (matchMedia("(pointer: fine)").matches) $("fName").focus();
 }
 
+
+// 页面内确认框，替代浏览器原生 confirm：样式跟账本风一致，也能被自动化测试点到。
+let confirmResolve = null;
+function askConfirm(message, okText = "确定", danger = false) {
+  $("confirmText").textContent = message;
+  const ok = $("confirmOk");
+  ok.textContent = okText;
+  ok.className = danger ? "btn urgent" : "btn primary";
+  $("confirmDialog").showModal();
+  $("confirmCancel").focus();
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+function settleConfirm(value) {
+  $("confirmDialog").close();
+  if (confirmResolve) { confirmResolve(value); confirmResolve = null; }
+}
+$("confirmOk").addEventListener("click", () => settleConfirm(true));
+$("confirmCancel").addEventListener("click", () => settleConfirm(false));
+$("confirmDialog").addEventListener("cancel", (e) => { e.preventDefault(); settleConfirm(false); });
+
 let editSnapshot = "";
 let editOriginal = null;
 function editFormSnapshot() {
   return ["fName","fCategory","fCategoryCustom","fCurrency","fPrice","fStart","fCycle","fExpiry","fReminder","fPayment","fIconDomain","fNotes"]
     .map((id) => $(id).value).join("\u0001") + "|" + $("fAutoRenew").checked + "|" + formType();
 }
-function closeEdit() {
+async function closeEdit() {
   if (editFormSnapshot() !== editSnapshot
-      && !confirm("有没保存的修改，确定放弃吗？")) return;
+      && !(await askConfirm("有没保存的修改，确定放弃吗？", "放弃修改", true))) return;
   $("editDialog").close();
 }
-$("editDialog").addEventListener("cancel", (e) => {
-  if (editFormSnapshot() !== editSnapshot
-      && !confirm("有没保存的修改，确定放弃吗？")) e.preventDefault();
+$("editDialog").addEventListener("cancel", async (e) => {
+  if (editFormSnapshot() === editSnapshot) return;
+  e.preventDefault();
+  if (await askConfirm("有没保存的修改，确定放弃吗？", "放弃修改", true)) $("editDialog").close();
 });
 
 $("addBtn").addEventListener("click", () => openEdit());
@@ -572,7 +593,7 @@ $("list").addEventListener("click", async (e) => {
     } else if (btn.dataset.action === "renew") {
       const base = sub.days_left < 0 ? today : sub.expiry_date;
       const next = addMonths(base, sub.cycle_months);
-      if (!confirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${cycleLabel(sub.cycle_months)}，` : ""}到期日将延到 ${shortDate(next)}。`)) return;
+      if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${cycleLabel(sub.cycle_months)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return;
       const data = await api(`/api/subscriptions/${sub.id}/renew`, { method: "POST", body: "{}" });
       toast(`${sub.name} 已续费，到期日延到 ${shortDate(data.subscription.expiry_date)}`);
       await loadSubscriptions();
@@ -585,7 +606,7 @@ $("list").addEventListener("click", async (e) => {
       toast(btn.dataset.action === "cancel" ? "已标为停订，不再提醒；点「恢复」可撤销" : "已恢复订阅");
       await loadSubscriptions();
     } else if (btn.dataset.action === "delete") {
-      if (!confirm(`确定删除「${sub.name}」吗？删除后不能恢复。`)) return;
+      if (!(await askConfirm(`确定删除「${sub.name}」吗？删除后不能恢复。`, "删除", true))) return;
       await api(`/api/subscriptions/${sub.id}`, { method: "DELETE" });
       toast("已删除");
       await loadSubscriptions();
@@ -674,7 +695,7 @@ $("settingsClose").addEventListener("click", () => $("settingsDialog").close());
 document.querySelectorAll("[data-clear]").forEach((btn) => {
   btn.addEventListener("click", async (e) => {
     e.preventDefault();
-    if (!confirm(`确定${btn.textContent}吗？清除后提醒会发不出去，需要重新填写。`)) return;
+    if (!(await askConfirm(`确定${btn.textContent}吗？清除后提醒会发不出去，需要重新填写。`, "清除", true))) return;
     btn.disabled = true;
     try {
       await api("/api/settings", {

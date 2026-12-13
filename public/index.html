@@ -235,6 +235,14 @@
     </form>
   </dialog>
 
+  <dialog id="confirmDialog" aria-labelledby="confirmText">
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" type="button" id="confirmCancel">取消</button>
+      <button class="btn primary" type="button" id="confirmOk">确定</button>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="/app.js"></script>
 </body>

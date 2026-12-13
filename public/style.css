@@ -165,7 +165,8 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out;
 }
 .tabs button.active {
-  background: var(--ink); border-color: var(--ink); color: var(--ink-text); font-weight: 600;
+  background: var(--ink); border-color: var(--ink); color: var(--ink-text); font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
 }
 .sort-note { margin: -6px 2px 12px; font-size: 12.5px; color: var(--muted); }
 .loading { color: var(--muted); text-align: center; padding: 36px 0; font-size: 15px; }
@@ -245,6 +246,8 @@ dialog {
   padding: 24px; box-shadow: 0 18px 44px -18px rgba(23,20,16,.4);
 }
 dialog::backdrop { background: rgba(23,20,16,.45); }
+.confirm-text { margin: 0; font-size: 15.5px; line-height: 1.6; text-wrap: pretty; }
+#confirmDialog { max-width: 400px; }
 dialog h2 { margin-top: 0; letter-spacing: -.01em; text-wrap: balance; }
 dialog h3 {
   margin: 26px 0 4px; font-size: 16px;
