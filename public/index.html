@@ -186,11 +186,6 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <form id="settingsForm" method="dialog">
       <h2 id="settingsTitle">设置</h2>
-      <section class="settings-group" id="appearanceGroup"><h3>外观</h3>
-        <div class="appearance-group"><h4>外观主题</h4><div class="theme-grid" id="themeGrid"></div></div>
-        <div class="appearance-group"><h4>列表布局</h4><div class="seg" id="layoutSeg"></div></div>
-        <div class="appearance-group"><h4>色彩模式</h4><div class="seg" id="modeSeg"></div></div>
-      </section>
       <section class="settings-group"><h3>通知</h3>
       <label>渠道
         <select id="sChannel" name="channel">
@@ -284,5 +279,12 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="/app.js"></script>
+  <dialog id="themeDialog" aria-labelledby="themeTitle">
+    <h2 id="themeTitle">外观</h2>
+    <div class="appearance-group"><h4>外观主题</h4><div class="theme-grid" id="themeGrid"></div></div>
+    <div class="appearance-group"><h4>列表布局</h4><div class="seg" id="layoutSeg"></div></div>
+    <div class="appearance-group"><h4>色彩模式</h4><div class="seg" id="modeSeg"></div></div>
+    <div class="dialog-actions"><button class="btn" type="button" id="themeClose">关闭</button></div>
+  </dialog>
 </body>
 </html>

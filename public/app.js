@@ -963,4 +963,5 @@ $("modeSeg").addEventListener("click", (e) => {
 systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") resolveMode(); });
 resolveMode();
 markActive();
-$("themeBtn").addEventListener("click", openSettings);
+$("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
+$("themeClose").addEventListener("click", () => $("themeDialog").close());
