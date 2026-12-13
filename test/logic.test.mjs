@@ -620,3 +620,14 @@ test("前端纯逻辑：分类回显、编辑联动判断、只发改动字段",
   assert.equal(logicPriceText(1280, "JPY"), "JP¥1,280");
   assert.equal(logicAddMonths("2026-01-31", 1), "2026-02-28");
 });
+
+import { normalizeCustomDomain } from "../scripts/apply-custom-domain.mjs";
+
+test("CUSTOM_DOMAIN 域名校验", () => {
+  assert.equal(normalizeCustomDomain(""), "");
+  assert.equal(normalizeCustomDomain("sub.example.com"), "sub.example.com");
+  assert.equal(normalizeCustomDomain("https://Sub.Example.com/"), "sub.example.com");
+  assert.throws(() => normalizeCustomDomain("*.example.com"));
+  assert.throws(() => normalizeCustomDomain("192.168.1.1"));
+  assert.throws(() => normalizeCustomDomain("不是域名"));
+});

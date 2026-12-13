@@ -28,8 +28,13 @@
    - **Workers Scripts** → **Edit**
    - **D1** → **Edit**
    - **Account Settings** → **Read**
-3. Account Resources 选 **Include → 你的账号**，然后 Continue → Create Token，复制生成的 Token（只显示一次）。
-4. Account ID 在控制台 **Workers & Pages** 页面右侧能看到，复制下来。
+3. 想绑自己的域名（第 3 步填 `CUSTOM_DOMAIN`）的话，再加两条 Zone 级别权限：
+   - **Workers Routes** → **Edit**
+   - **DNS** → **Edit**
+
+   Zone Resources 选 **Include → 你的域名**。不绑域名可以不加。
+4. Account Resources 选 **Include → 你的账号**，然后 Continue → Create Token，复制生成的 Token（只显示一次）。
+5. Account ID 在控制台 **Workers & Pages** 页面右侧能看到，复制下来。
 
 ### 第 2 步：把代码放到你的 GitHub 仓库
 
@@ -44,13 +49,21 @@ Fork 本仓库，或者新建一个仓库把代码推上去。Fork 的话记得�
 | `CLOUDFLARE_API_TOKEN` | 第 1 步复制的 Token |
 | `CLOUDFLARE_ACCOUNT_ID` | 第 1 步复制的 Account ID |
 
+想绑自己的域名，再到 **Variables** 页签（或同样加成 Secret）添加一个：
+
+| 名字 | 值 |
+|---|---|
+| `CUSTOM_DOMAIN` | 你域名下的子域名，如 `sub.example.com`（只填域名，不要带 `https://`） |
+
+填了之后每次自动部署都会把这个域名绑到 Worker，HTTPS 自动配好；不填就只用 workers.dev 地址。域名要先在同一个 Cloudflare 账号里托管。
+
 ### 第 4 步：触发部署
 
 往 `main` 分支推一次代码，或者去 **Actions → Deploy to Cloudflare → Run workflow** 手动运行。
 
 工作流会自动：用 CF API 创建 D1 数据库（已有同名就复用）→ 部署 Worker（数据库表在第一次打开页面时自动建好）。跑完后在日志最后能看到访问地址，形如 `https://subscription-manager.<你的子域>.workers.dev`。
 
-> 国内访问 workers.dev 偶尔不稳定，建议绑自己的域名：Cloudflare 控制台 → Workers & Pages → subscription-manager → Settings → Domains & Routes → Add Custom Domain，填一个你域名下的子域名即可，HTTPS 自动配好。
+> 国内访问 workers.dev 偶尔不稳定，建议按第 3 步填 `CUSTOM_DOMAIN` 绑自己的域名，部署时自动绑定。
 
 ### 第 5 步：第一次打开
 
