@@ -160,6 +160,21 @@ function render() {
       + "（一年约 " + others.map((code) => priceText(Math.round(byCurrency.get(code).monthly * 12), code)).join(" · ") + "）";
   }
 
+  const catMap = new Map();
+  for (const s of active) {
+    if (normalizeCurrency(s.currency) !== primary || !s.monthly_cost) continue;
+    const key = s.category || "未分类";
+    catMap.set(key, (catMap.get(key) || 0) + s.monthly_cost);
+  }
+  const cats = [...catMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5);
+  $("categoryBars").hidden = cats.length < 2;
+  if (cats.length >= 2) {
+    const max = cats[0][1];
+    $("categoryBars").innerHTML = cats.map(([name, val]) =>
+      `<div class="cat-row"><span class="cat-name">${esc(name)}</span><span class="cat-bar"><span style="transform:scaleX(${Math.max(val / max, 0.03)})"></span></span><span class="cat-val">${esc(priceText(val, primary))}/月</span></div>`
+    ).join("");
+  }
+
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
@@ -198,12 +213,9 @@ function render() {
   $("list").innerHTML = list.map((s) => {
     if (isBuyout(s)) {
       const meta = [
-        s.category ? esc(s.category) : "",
         `<span class="expiry">${esc(shortDate(s.start_date))}购买</span>`,
-        s.price ? esc(`${priceText(s.price, s.currency)} 买断`) : "",
-        s.payment_method ? esc(s.payment_method) : "",
-        s.notes ? esc(s.notes) : "",
-      ].filter(Boolean).join(" · ");
+        [s.category ? esc(s.category) : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
+      ].filter(Boolean).join("<br>");
       return `
       <article class="item buyout">
         <div class="item-top">
@@ -212,6 +224,7 @@ function render() {
             <h3 class="item-name">${esc(s.name)} ${daysBadge(s)}</h3>
             <div class="item-meta">${meta}</div>
           </div>
+          ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>买断</small></div>` : ""}
         </div>
         <div class="item-actions">
           <button class="btn edit-wide" data-action="edit" data-id="${s.id}">编辑</button>
@@ -223,13 +236,9 @@ function render() {
       : s.days_left < 0 ? "expired"
       : s.days_left <= 7 ? "soon" : "";
     const meta = [
-      s.category ? esc(s.category) : "",
       `<span class="expiry">${esc(shortDate(s.expiry_date))}到期</span>`,
-      s.price ? esc(`${priceText(s.price, s.currency)}/${cycleLabel(s.cycle_months)}`) : "",
-      s.auto_renew ? "自动续费中" : "未开自动续费",
-      s.payment_method ? esc(s.payment_method) : "",
-      s.notes ? esc(s.notes) : "",
-    ].filter(Boolean).join(" · ");
+      [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "未开自动续费", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
+    ].filter(Boolean).join("<br>");
     const pct = cycleProgress(s);
     return `
       <article class="item ${cls}">
@@ -242,6 +251,7 @@ function render() {
               <div class="progress" role="progressbar" aria-label="本周期已用 ${pct}%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="transform:scaleX(${pct / 100})"></span></div>
             </div>
           </div>
+          ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>/${esc(cycleLabel(s.cycle_months))}</small></div>` : ""}
         </div>
         <div class="item-actions">
           ${s.status === "active"
