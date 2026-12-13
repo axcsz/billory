@@ -1,0 +1,22 @@
+name = "subscription-manager"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "subscription-manager"
+# GitHub Actions 部署时会自动把这里替换成你账号下 D1 数据库的真实 ID。
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[triggers]
+# UTC 01:00 = 北京时间 09:00，每天检查一次到期订阅。
+crons = ["0 1 * * *"]
+
+[vars]
+TIMEZONE = "Asia/Shanghai"

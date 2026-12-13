@@ -1,0 +1,15 @@
+{
+  "description": "管理自己 app/软件会员订阅的 Cloudflare 小工具：到期提醒、续费顺延、花费统计。",
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "name": "subscription-manager",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "test": "node --test test/*.test.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}
