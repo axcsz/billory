@@ -609,3 +609,12 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .summary-main { align-items: stretch; }
 .summary-grid { height: 100%; }
 .summary .stat { justify-content: center; }
+
+/* 统计区自适应高度: 右列小卡+近期到期+分类概况纵向排, 不拉伸不留白 */
+.summary-main { align-items: start; }
+.summary-grid { height: auto; }
+.summary .stat { justify-content: flex-start; padding: 10px 14px; }
+.summary-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.summary-side .summary-next { margin-top: 0; }
+.summary-side .category-wrap { margin-top: 0; padding-top: 12px; }
+.summary { padding-bottom: 16px; }
