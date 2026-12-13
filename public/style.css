@@ -667,3 +667,18 @@ dialog { width: min(600px, calc(100vw - 32px)); }
   .category-card { padding: 16px; }
   .category-card .donut-legend { grid-template-columns: 1fr; width: 100%; }
 }
+
+/* 趋势 + 分类柱状图两卡并排 */
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.chart-card { padding: 18px 20px 12px; }
+.chart-card .category-title { font-size: 15px; color: var(--text); font-weight: 700; margin: 0; }
+.chart-sub { color: var(--muted); font-size: 12.5px; margin: 3px 0 8px; }
+.chart-svg { width: 100%; height: auto; display: block; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-axis { fill: var(--muted); font-size: 12px; }
+.trend-line { fill: none; stroke: #c49a6c; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.trend-area { fill: #c49a6c; opacity: .14; }
+.trend-dot { fill: #c49a6c; stroke: var(--card); stroke-width: 1.5; }
+.bar-group rect { transition: opacity .15s; }
+.bar-group:hover rect { opacity: .78; }
+@media (max-width: 860px) { .charts-row { grid-template-columns: 1fr; } }
