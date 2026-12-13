@@ -761,3 +761,8 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 /* 修复横排对齐: 右列 flex gap 与 margin 重复叠加 */
 .summary-side .summary-next { margin-top: 0; }
 .summary-side .mini-stats { margin-top: 0; }
+
+/* 胶囊与一年约框加描边小图标 */
+.mini-icon { flex: none; color: var(--muted); }
+.mini-stat { gap: 6px; }
+.summary-yearly { gap: 10px; }

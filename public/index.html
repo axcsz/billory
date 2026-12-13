@@ -53,13 +53,13 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <div class="summary-hero">
             <span class="stat-label">每月支出</span>
             <span class="hero-amount"><span class="stat-num hero-num" id="statMonthly">¥0</span><select class="currency-pill" id="currencySelect" aria-label="选择币种"></select></span>
-            <p class="summary-yearly" id="statYearly">一年约 ¥0</p>
+            <p class="summary-yearly"><svg class="mini-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="statYearly">一年约 ¥0</span></p>
           </div>
           <div class="summary-side">
             <div class="mini-stats">
-              <span class="mini-stat"><span class="mini-label">订阅中</span><strong id="statActive">0</strong></span>
-              <span class="mini-stat warn"><span class="mini-label">7 天内到期</span><strong id="statSoon">0</strong></span>
-              <span class="mini-stat danger"><span class="mini-label">已过期</span><strong id="statExpired">0</strong></span>
+              <span class="mini-stat"><svg class="mini-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span class="mini-label">订阅中</span><strong id="statActive">0</strong></span>
+              <span class="mini-stat warn"><svg class="mini-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="mini-label">7 天内到期</span><strong id="statSoon">0</strong></span>
+              <span class="mini-stat danger"><svg class="mini-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg><span class="mini-label">已过期</span><strong id="statExpired">0</strong></span>
             </div>
             <div class="summary-next" id="statNext" hidden></div>
           </div>
