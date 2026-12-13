@@ -618,3 +618,6 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .summary-side .summary-next { margin-top: 0; }
 .summary-side .category-wrap { margin-top: 0; padding-top: 12px; }
 .summary { padding-bottom: 16px; }
+/* 三个小卡等宽等高, 数字同号 */
+.summary-grid .stat .stat-num { font-size: 22px; }
+@media (max-width: 640px) { .summary-grid .stat .stat-num { font-size: 19px; } }
