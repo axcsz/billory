@@ -456,3 +456,33 @@ html[data-theme="compact"] .item-price { font-size: 16px; }
 html[data-theme="compact"] .item-actions { margin-top: 8px; padding-top: 8px; }
 html[data-theme="compact"] .item-actions .btn { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
 html[data-theme="compact"] .cat-bar span, html[data-theme="compact"] .progress span { background: #3457d5; }
+
+/* ---- 重排版 (2026-12-13): 概览收成一张卡, 卡片操作收小靠右, 进度贴卡片底边 ---- */
+.wrap { max-width: 980px; padding-top: 20px; }
+.topbar { margin-bottom: 14px; align-items: center; }
+.summary {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 16px 18px 14px; margin-bottom: 14px;
+}
+.summary-grid { align-items: end; }
+.summary .stat { display: flex; flex-direction: column; gap: 2px; }
+.summary-note { display: inline-block; margin: 10px 14px 0 2px; }
+.category-bars { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.toolbar { margin-bottom: 10px; }
+.tabs { margin-bottom: 4px; }
+.sort-note { font-size: 12px; margin: 6px 2px 10px; }
+.item { position: relative; overflow: hidden; padding: 16px 18px 18px; }
+.progress-row { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; }
+.progress { height: 3px; border-radius: 0; background: transparent; }
+.progress span { border-radius: 0; }
+.item-actions { border-top: none; margin-top: 10px; padding-top: 0; justify-content: flex-end; gap: 6px; }
+.item-actions .btn { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+.item-actions .btn.urgent, .item-actions .btn.renew, .item-actions .btn.edit-wide { flex: none; }
+.item-actions .btn.renew { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+.item-actions .btn.ghost { border-color: transparent; color: var(--muted); padding: 6px 8px; }
+.item-actions .btn.danger-text { margin-left: 0; color: var(--danger); }
+@media (max-width: 560px) {
+  .summary { padding: 14px 14px 12px; }
+  .item { padding: 14px 14px 16px; }
+  .item-actions .btn { padding: 6px 11px; }
+}
