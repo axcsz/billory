@@ -707,3 +707,11 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 /* 费用卡左右等宽, 最近到期框与下方支出趋势卡对齐 */
 .summary-main { grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 860px) { .summary-main { grid-template-columns: 1fr; } }
+
+/* 外币不直接列出: 下拉选币种, 固定格式显示对应金额 */
+.currency-picker { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.currency-picker select { min-width: 150px; }
+.currency-detail { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.currency-detail-monthly { font-size: 30px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.currency-detail-per { font-size: 15px; color: var(--muted); font-weight: 500; }
+.currency-detail-yearly { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }

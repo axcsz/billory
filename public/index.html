@@ -62,8 +62,11 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
             <div class="summary-next" id="statNext" hidden></div>
           </div>
           <div class="summary-side">
-            <div class="currency-rows" id="statOtherCurrencies" hidden></div>
-            <button type="button" class="currency-toggle" id="currencyToggle" hidden></button>
+            <div class="currency-picker" id="currencyPicker" hidden>
+              <label class="stat-label" for="currencySelect">其他币种</label>
+              <select id="currencySelect" aria-label="选择币种"></select>
+              <div class="currency-detail" id="currencyDetail"></div>
+            </div>
           </div>
         </div>
       </section>

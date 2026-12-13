@@ -5,7 +5,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 let subscriptions = [];
-let currencyExpanded = false;
+let selectedCurrency = "";
 let today = "";
 let filter = "all";
 let initialized = true;
@@ -154,16 +154,13 @@ function render() {
   $("statCurrency").textContent = primary;
   $("statYearly").textContent = `一年约 ${priceText(Math.round(primaryMonthly * 12), primary)}`;
   const others = CURRENCY_ORDER.filter((code) => code !== primary && byCurrency.get(code)?.monthly > 0);
-  const CURRENCY_SHOW = 3;
-  const shown = currencyExpanded ? others : others.slice(0, CURRENCY_SHOW);
-  $("statOtherCurrencies").hidden = !others.length;
-  $("statOtherCurrencies").innerHTML = shown.map((code) => {
-    const monthly = byCurrency.get(code).monthly;
-    return `<div class="currency-row"><span class="currency-code">${code}</span><span class="currency-monthly">${esc(priceText(monthly, code))}/月</span><span class="currency-yearly">一年约 ${esc(priceText(Math.round(monthly * 12), code))}</span></div>`;
-  }).join("");
-  const toggle = $("currencyToggle");
-  toggle.hidden = others.length <= CURRENCY_SHOW;
-  toggle.textContent = currencyExpanded ? "收起" : `展开全部 ${others.length} 种币种`;
+  $("currencyPicker").hidden = !others.length;
+  if (others.length) {
+    if (!others.includes(selectedCurrency)) selectedCurrency = others[0];
+    $("currencySelect").innerHTML = others.map((code) => `<option value="${code}"${code === selectedCurrency ? " selected" : ""}>${code}</option>`).join("");
+    const monthly = byCurrency.get(selectedCurrency).monthly;
+    $("currencyDetail").innerHTML = `<span class="currency-detail-monthly">${esc(priceText(monthly, selectedCurrency))}<span class="currency-detail-per">/月</span></span><span class="currency-detail-yearly">一年约 ${esc(priceText(Math.round(monthly * 12), selectedCurrency))}</span>`;
+  }
 
   const catMap = new Map();
   for (const s of active) {
@@ -994,4 +991,4 @@ markActive();
 $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
 
-$("currencyToggle").addEventListener("click", () => { currencyExpanded = !currencyExpanded; render(); });
+$("currencySelect").addEventListener("change", (e) => { selectedCurrency = e.target.value; render(); });
