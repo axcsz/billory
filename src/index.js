@@ -89,6 +89,28 @@ export function pickAppStoreIcon(name, results) {
   return "";
 }
 
+// 图标只收位图：SVG 能带脚本，原样透传会在本站域名下执行（同源 XSS）；
+// octet-stream 也不收（分不清是图片还是别的），取不到就回退首字头像。
+const ICON_TYPES = new Set([
+  "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp",
+  "image/x-icon", "image/vnd.microsoft.icon", "image/bmp", "image/avif",
+]);
+function bitmapIconType(contentType) {
+  const base = String(contentType || "").split(";")[0].trim().toLowerCase();
+  return ICON_TYPES.has(base) ? base : "";
+}
+function iconResponse(buf, type, maxAge) {
+  return new Response(buf, {
+    headers: {
+      "content-type": type,
+      "cache-control": `private, max-age=${maxAge}`,
+      // 双保险：就算混进能执行的内容，sandbox 也让它在本站源下跑不起来
+      "content-security-policy": "sandbox",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
 async function fetchAppStoreIcon(name) {
   // 先查中国区；英文名再补查美区（Netflix、ChatGPT 等不在中国区上架）
   const countries = /[\u4e00-\u9fff]/.test(name) ? ["CN"] : ["CN", "US"];
@@ -102,11 +124,11 @@ async function fetchAppStoreIcon(name) {
       if (!iconUrl) continue;
       const img = await fetch(iconUrl, { cf: { cacheTtl: 604800, cacheEverything: true } });
       if (!img.ok) continue;
+      const type = bitmapIconType(img.headers.get("content-type"));
+      if (!type) continue;
       const buf = await img.arrayBuffer();
       if (buf.byteLength > 0 && buf.byteLength <= 512 * 1024) {
-        return new Response(buf, {
-          headers: { "content-type": img.headers.get("content-type") || "image/jpeg", "cache-control": "private, max-age=604800" },
-        });
+        return iconResponse(buf, type, 604800);
       }
     } catch {}
   }
@@ -295,6 +317,36 @@ export function formatPrice(currency, amount) {
 
 // ---------- 订阅数据 ----------
 
+// 价格校验：负数/非数字直接报错，不静默变 0（用户会以为存上了）。
+// 空/没传按 0（免费订阅）；数字字符串容忍（旧备份可能存成字符串）。
+// 上限按币种：日元面额大放宽 100 倍；日元入库取整到元，显示不带小数统计才对得上。
+function parsePrice(raw, currency) {
+  if (raw === undefined || raw === "") return { price: 0 };
+  let n;
+  if (typeof raw === "number") n = raw;
+  else if (typeof raw === "string" && /^-?(\d+\.?\d*|\.\d+)$/.test(raw.trim())) n = Number(raw.trim());
+  else return { error: "价格填得不对，应填数字，如 25 或 15.99" };
+  if (!Number.isFinite(n)) return { error: "价格看起来不对，请检查一下" };
+  if (n < 0) return { error: "价格不能是负数，请检查一下" };
+  const limit = currency === "JPY" ? 100000000 : 1000000;
+  if (n > limit) return { error: "价格看起来不对，请检查一下" };
+  return { price: currency === "JPY" ? Math.round(n) : Math.round(n * 100) / 100 };
+}
+
+// 提前提醒天数校验：含无法识别的片段就报错，不静默吞掉（吞掉等于这条永远不提醒）。
+// 空字符串 = 不提醒；合法写法 7,3,1,0，逗号/中文逗号/空格分隔都容忍。
+function parseReminderDaysStrict(raw) {
+  if (typeof raw !== "string" && typeof raw !== "number") return { error: true };
+  const text = String(raw).trim();
+  if (!text) return { days: [] };
+  const days = [];
+  for (const token of text.split(/[,，\s]+/).filter(Boolean)) {
+    if (!/^\d+$/.test(token) || +token > 365) return { error: true };
+    days.push(+token);
+  }
+  return { days: [...new Set(days)].sort((a, b) => b - a) };
+}
+
 export function validateSubscription(input, today) {
   const name = String(input.name || "").trim();
   if (!name) return { error: "软件名字不能为空" };
@@ -314,13 +366,18 @@ export function validateSubscription(input, today) {
   }
   const cycle = cycleRaw;
   const currency = normalizeCurrency(input.currency);
-  const rawPrice = Number(input.price) || 0;
-  // 价格上限按币种：日元面额大，上限放宽 100 倍；日元入库取整到元（显示不带小数，统计才对得上）
-  const priceLimit = currency === "JPY" ? 100000000 : 1000000;
-  if (!Number.isFinite(rawPrice) || rawPrice > priceLimit) return { error: "价格看起来不对，请检查一下" };
-  const price = currency === "JPY"
-    ? Math.round(Math.max(0, rawPrice))
-    : Math.round(Math.max(0, rawPrice) * 100) / 100;
+  const { price, error: priceError } = parsePrice(input.price, currency);
+  if (priceError) return { error: priceError };
+  // 提前提醒：没传用默认 7,3,1,0；明确清空 = 不提醒；填错报错（买断不看这个字段）
+  let reminderDays = "";
+  if (type === "subscription") {
+    if (input.reminder_days === undefined) reminderDays = "7,3,1,0";
+    else {
+      const parsed = parseReminderDaysStrict(input.reminder_days);
+      if (parsed.error) return { error: "提前提醒天数填得不对，像 7,3,1,0 这样填（0 到 365 的整数），留空表示不提醒" };
+      reminderDays = parsed.days.join(",");
+    }
+  }
   // 官网域名填了却不合法就报错，不静默清空（用户会以为存上了）
   const iconDomainRaw = String(input.icon_domain || "").trim();
   const iconDomain = normalizeIconDomain(iconDomainRaw);
@@ -339,11 +396,7 @@ export function validateSubscription(input, today) {
       auto_renew: type === "buyout" ? 0 : (input.auto_renew === true || input.auto_renew === 1 ? 1 : 0),
       status: type === "buyout" ? "active" : status,
       type,
-      // 没传用默认 7,3,1,0；明确清空 = 这个订阅不提醒；买断永不提醒
-      reminder_days: type === "buyout" ? ""
-        : input.reminder_days === undefined
-          ? "7,3,1,0"
-          : parseReminderDays(input.reminder_days).join(","),
+      reminder_days: reminderDays,
       payment_method: String(input.payment_method || "").trim().slice(0, 50),
       notes: String(input.notes || "").trim().slice(0, 500),
       icon_domain: iconDomain,
@@ -446,13 +499,17 @@ async function sendNotificationInner(config, title, body) {
 
   const text = await res.text().catch(() => "");
   if (!res.ok) return { ok: false, error: `推送失败（HTTP ${res.status}）：${text.slice(0, 200)}` };
-  // PushPlus / Server酱业务层错误也返回 200，简单检查一下
-  try {
-    const data = JSON.parse(text);
+  // 各渠道业务层错误也可能返回 HTTP 200，逐个核对成功标志，别把失败当成功吞掉
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* 非 JSON 响应：除 Telegram 外按成功处理 */ }
+  if (channel === "telegram" && data?.ok !== true) {
+    return { ok: false, error: `Telegram 推送失败：${data?.description || text.slice(0, 200) || "未知错误"}` };
+  }
+  if (data) {
     if (channel === "pushplus" && data.code !== 200) return { ok: false, error: `PushPlus 推送失败：${data.msg || text.slice(0, 200)}` };
     if (channel === "serverchan" && data.code !== undefined && data.code !== 0) return { ok: false, error: `Server酱推送失败：${data.message || text.slice(0, 200)}` };
     if (channel === "wecom" && data.errcode) return { ok: false, error: `企业微信推送失败：${data.errmsg || text.slice(0, 200)}` };
-  } catch { /* 非 JSON 响应按成功处理 */ }
+  }
   return { ok: true };
 }
 
@@ -510,22 +567,77 @@ export async function runReminders(env) {
   }
   if (!due.length) return { ok: true, sent: 0, message: "今天没有需要提醒的订阅" };
 
+  // 按渠道上限分片（按行拼、不切断单条）：同日到期太多时整条超长会被渠道拒收、
+  // 一条都发不出。企业微信 content 上限 2048 字节，Telegram text 上限 4096 字符，
+  // 其余渠道给保守上限。标题和正文一起算长度，分片标题预留「第 i/n 条」的余量。
   const title = `订阅到期提醒（${due.length} 个）`;
-  const body = due.map(({ sub, daysLeft }) => reminderLine(sub, daysLeft)).join("\n");
-  const result = await sendNotification(config, title, body);
-  if (!result.ok) {
-    // 发送失败释放占位，下次检查还能再发
-    await env.DB.batch(due.map(({ sub, tier }) =>
+  const limits = { wecom: 2048, telegram: 4096, serverchan: 8000, pushplus: 8000, webhook: 16000 };
+  const limit = limits[config.channel] || 4000;
+  const measure = config.channel === "wecom"
+    ? (s) => new TextEncoder().encode(s).length
+    : (s) => s.length;
+  const overhead = measure(`${title}（第 99/99 条）\n`);
+  const chunks = [];
+  let chunk = [], chunkSize = overhead;
+  for (const item of due) {
+    const line = reminderLine(item.sub, item.daysLeft);
+    const lineSize = measure(line) + 1; // 换行
+    if (chunk.length && chunkSize + lineSize > limit) {
+      chunks.push(chunk);
+      chunk = []; chunkSize = overhead;
+    }
+    chunk.push({ ...item, line });
+    chunkSize += lineSize;
+  }
+  if (chunk.length) chunks.push(chunk);
+
+  let sent = 0;
+  const failedItems = [];
+  let firstError = "";
+  for (let i = 0; i < chunks.length; i++) {
+    const part = chunks[i];
+    const partTitle = chunks.length > 1 ? `${title}（第 ${i + 1}/${chunks.length} 条）` : title;
+    const result = await sendNotification(config, partTitle, part.map((p) => p.line).join("\n"));
+    if (result.ok) sent += part.length;
+    else { failedItems.push(...part); firstError = firstError || result.error; }
+  }
+  if (failedItems.length) {
+    // 只释放失败分片的占位：已发出的不重复发，失败的下次检查重试
+    await env.DB.batch(failedItems.map(({ sub, tier }) =>
       env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
         .bind(sub.id, sub.expiry_date, tier)));
-    return { ok: false, sent: 0, error: result.error };
+    return {
+      ok: false, sent,
+      error: sent ? `${firstError}（已发送 ${sent} 个，${failedItems.length} 个没发出去，下次检查会重试）` : firstError,
+    };
   }
-  return { ok: true, sent: due.length, message: `已发送 ${due.length} 个订阅的到期提醒` };
+  return { ok: true, sent, message: `已发送 ${sent} 个订阅的到期提醒` };
 }
 
 // ---------- API ----------
 
 async function handleApi(request, env, url) {
+  // CSRF：非 GET 请求带了 Origin 且不是本站的，一律拒绝。
+  // SameSite=Lax 挡得住陌生网站，但同主域名下的兄弟子站请求会带 Cookie，必须再查 Origin。
+  // 无 Origin 的非浏览器请求放行（curl/脚本仍可用，靠登录 Cookie 把关）。
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const origin = request.headers.get("origin");
+    if (origin) {
+      let originHost = "";
+      try { originHost = new URL(origin).host; } catch { /* Origin: null 等解析不了的按异源处理 */ }
+      if (originHost !== url.host) return fail("请求来源不对，已拒绝", 403);
+    }
+    // 坏 JSON 直接 400 且不产生副作用：以前 readBody 把坏 JSON 吞成 {}，
+    // 保存设置会把提醒渠道关掉、续费会真的续。空 body 放行（续费等接口可不带 body）。
+    const raw = await request.clone().text().catch(() => "");
+    if (raw.trim()) {
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { return fail("请求格式不对，请刷新页面再试"); }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return fail("请求格式不对，请刷新页面再试");
+      }
+    }
+  }
   await ensureSchema(env);
   const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai");
   const path = url.pathname;
@@ -593,13 +705,11 @@ async function handleApi(request, env, url) {
     for (const target of candidates) {
       try {
         const resp = await fetch(target, { redirect: "follow", cf: { cacheTtl: 86400, cacheEverything: true } });
-        const type = resp.headers.get("content-type") || "";
-        if (resp.ok && (type.startsWith("image/") || type.includes("icon") || type === "application/octet-stream")) {
+        const type = bitmapIconType(resp.headers.get("content-type"));
+        if (resp.ok && type) {
           const buf = await resp.arrayBuffer();
           if (buf.byteLength > 0 && buf.byteLength <= 512 * 1024) {
-            return new Response(buf, {
-              headers: { "content-type": type || "image/x-icon", "cache-control": "private, max-age=604800" },
-            });
+            return iconResponse(buf, type, 604800);
           }
         }
       } catch {}
@@ -641,14 +751,12 @@ async function handleApi(request, env, url) {
       const months = Math.min(60, Math.max(1, parseInt(body.cycle_months, 10) || existing.cycle_months));
       const base = diffDays(today, existing.expiry_date) >= 0 ? existing.expiry_date : today;
       const newExpiry = addMonths(base, months);
-      // 续费价格走和添加/编辑同款校验：上限（日元放宽）+ 取整，Infinity/超大拒绝
+      // 续费价格走和添加/编辑同款校验：负数/非数字/超大都拒绝
       let price = existing.price;
       if (body.price !== undefined) {
-        const raw = Number(body.price);
-        const limit = normalizeCurrency(existing.currency) === "JPY" ? 100000000 : 1000000;
-        if (!Number.isFinite(raw) || raw > limit) return fail("价格看起来不对，请检查一下");
-        price = normalizeCurrency(existing.currency) === "JPY"
-          ? Math.round(Math.max(0, raw)) : Math.round(Math.max(0, raw) * 100) / 100;
+        const parsed = parsePrice(body.price, normalizeCurrency(existing.currency));
+        if (parsed.error) return fail(parsed.error);
+        price = parsed.price;
       }
       // 开始日一并更新为本周期起点（原到期日或今天取较晚者），进度条才不会越续越满；
       // 代价是不再保留最初订阅日，编辑表单里的开始日即本周期开始日
@@ -705,7 +813,9 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/settings" && method === "POST") {
     const body = await readBody(request);
-    const channel = String(body.channel || "none");
+    // channel 必须明确传：空对象/缺字段不许把已存渠道悄悄改成「不提醒」
+    if (body.channel === undefined) return fail("提醒渠道不对");
+    const channel = String(body.channel);
     if (!["none", "serverchan", "pushplus", "wecom", "telegram", "webhook"].includes(channel)) {
       return fail("提醒渠道不对");
     }
@@ -770,7 +880,10 @@ async function handleApi(request, env, url) {
       "SELECT name, start_date, expiry_date, price, currency, cycle_months, status, type FROM subscriptions"
     ).all();
     const keyOf = (v) => [v.name, v.start_date, v.expiry_date, v.price, normalizeCurrency(v.currency), v.cycle_months, v.status, v.type || "subscription"].join("|");
-    const seen = new Set(existing.map(keyOf));
+    // 按出现次数比对，不按「见过没有」：备份里同键有 N 条、库里已有 M 条，只补 N-M 条。
+    // 两条同名同价仅备注不同的（两个 iCloud 账号）能完整恢复，同一份备份导两次也不翻倍。
+    const existingCounts = new Map();
+    for (const row of existing) existingCounts.set(keyOf(row), (existingCounts.get(keyOf(row)) || 0) + 1);
     let imported = 0, skipped = 0, duplicates = 0;
     const overLimit = Math.max(0, list.length - 1000); // 超上限的如实报告，不静默消失
     const statements = [];
@@ -779,8 +892,8 @@ async function handleApi(request, env, url) {
       const { value, error } = validateSubscription(item, today);
       if (error) { skipped++; continue; }
       const key = keyOf(value);
-      if (seen.has(key)) { duplicates++; continue; }
-      seen.add(key);
+      const already = existingCounts.get(key) || 0;
+      if (already > 0) { existingCounts.set(key, already - 1); duplicates++; continue; }
       const now = Date.now();
       statements.push(env.DB.prepare(
         `INSERT INTO subscriptions (name, category, start_date, expiry_date, cycle_months, price, currency,
@@ -803,6 +916,13 @@ async function handleApi(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // http 一律跳 https（308 保方法，页面和 API 都跳）：绑了自定义域名没开
+    // Always Use HTTPS 时，http 也能打开登录，密码和 Cookie 会明文过网。
+    // localhost 本地开发不跳。跳过去之后登录 Cookie 自然带 Secure。
+    if (url.protocol === "http:" && !["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname)) {
+      url.protocol = "https:";
+      return Response.redirect(url.toString(), 308);
+    }
     if (url.pathname.startsWith("/api/")) {
       try {
         return await handleApi(request, env, url);

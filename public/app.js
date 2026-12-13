@@ -444,6 +444,8 @@ function openEdit(sub = null) {
   document.querySelector(`input[name="fType"][value="${sub && isBuyout(sub) ? "buyout" : "subscription"}"]`).checked = true;
   $("editError").hidden = true;
   fieldError("fName", "nameError", "");
+  fieldError("fPrice", "priceError", "");
+  fieldError("fReminder", "reminderError", "");
   fieldError("fExpiry", "expiryError", "");
   // 到期日是按开始日+时长自动算的就继续联动；手改过的才锁定不覆盖
   expiryManual = isExpiryManual(sub);
@@ -544,7 +546,15 @@ function fieldError(inputId, errorId, msg) {
 $("editForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!fieldError("fName", "nameError", $("fName").value.trim() ? "" : "软件名字不能为空，填上再保存。")) return;
+  const priceValue = $("fPrice").value.trim();
+  if (!fieldError("fPrice", "priceError",
+      priceValue && !(Number(priceValue) >= 0) ? "价格不能是负数，检查一下再保存。" : "")) return;
   const buyout = formType() === "buyout";
+  const reminderValue = $("fReminder").value.trim();
+  if (!fieldError("fReminder", "reminderError",
+      !buyout && reminderValue && reminderValue.split(/[,，\s]+/).filter(Boolean)
+        .some((t) => !/^\d+$/.test(t) || +t > 365)
+        ? "提前提醒天数填得不对，像 7,3,1,0 这样填，留空表示不提醒。" : "")) return;
   if (!fieldError("fExpiry", "expiryError",
       buyout ? ""
         : !$("fStart").value || !$("fExpiry").value
@@ -590,6 +600,10 @@ $("editForm").addEventListener("submit", async (e) => {
   } catch (err) {
     if (err.message.includes("官网域名")) {
       fieldError("fIconDomain", "iconDomainError", err.message);
+    } else if (err.message.includes("价格")) {
+      fieldError("fPrice", "priceError", err.message);
+    } else if (err.message.includes("提前提醒")) {
+      fieldError("fReminder", "reminderError", err.message);
     } else {
       $("editError").textContent = err.message;
       $("editError").hidden = false;
@@ -842,10 +856,12 @@ const THEMES = [
   ["mono", "极简黑白", "#ffffff", "#111111"],
   ["compact", "紧凑列表", "#f4f5f7", "#3457d5"],
 ];
-function applyTheme(name) {
+function applyTheme(name, save = true) {
   if (!THEMES.some(([k]) => k === name)) name = "ledger";
   document.documentElement.dataset.theme = name;
-  try { localStorage.setItem("sm-theme", name); } catch {}
+  // 只有用户点了主题才存：首次打开把默认写进 localStorage，会冒充用户选择，
+  // 之后系统深浅切换就再也跟不上了
+  if (save) { try { localStorage.setItem("sm-theme", name); } catch {} }
   document.querySelectorAll(".theme-option").forEach((el) =>
     el.classList.toggle("active", el.dataset.theme === name));
 }
@@ -859,4 +875,11 @@ $("themeGrid").addEventListener("click", (e) => {
 });
 $("themeBtn").addEventListener("click", () => $("themeDialog").showModal());
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
-applyTheme(document.documentElement.dataset.theme || "ledger");
+// 存过主题（内联脚本已把 data-theme 设好）就按存的来；没存过不设 data-theme，
+// 默认账本跟随系统深浅（CSS 里深色媒体查询只对无 data-theme 生效），
+// 主题弹窗里先把「账本纸面」标成当前项，但不写 localStorage
+if (document.documentElement.dataset.theme) {
+  applyTheme(document.documentElement.dataset.theme, false);
+} else {
+  document.querySelector('.theme-option[data-theme="ledger"]')?.classList.add("active");
+}

@@ -83,7 +83,7 @@ test("validateSubscription 边界", () => {
   assert.match(validateSubscription({ ...base, price: Infinity }, "2026-12-13").error, /价格/);
   assert.match(validateSubscription({ ...base, price: 1e15 }, "2026-12-13").error, /价格/);
   assert.equal(validateSubscription({ ...base, price: 19.999 }, "2026-12-13").value.price, 20);
-  assert.equal(validateSubscription({ ...base, price: -5 }, "2026-12-13").value.price, 0);
+  assert.match(validateSubscription({ ...base, price: -5 }, "2026-12-13").error, /价格/);
   assert.equal(validateSubscription({ ...base, reminder_days: "" }, "2026-12-13").value.reminder_days, "");
   assert.equal(validateSubscription(base, "2026-12-13").value.reminder_days, "7,3,1,0");
   assert.equal(validateSubscription({ ...base, name: "长".repeat(150) }, "2026-12-13").value.name.length, 100);
@@ -630,4 +630,256 @@ test("CUSTOM_DOMAIN 域名校验", () => {
   assert.throws(() => normalizeCustomDomain("*.example.com"));
   assert.throws(() => normalizeCustomDomain("192.168.1.1"));
   assert.throws(() => normalizeCustomDomain("不是域名"));
+});
+
+// ---------- 必须改 1-10 回归测试 ----------
+
+async function rawCall(env, url, { method = "GET", body, cookie, headers = {} } = {}) {
+  const res = await worker.fetch(new Request(url, {
+    method,
+    headers: { ...(cookie ? { cookie } : {}), ...headers },
+    body,
+  }), env);
+  const data = await res.clone().json().catch(() => ({}));
+  return { status: res.status, data, headers: res.headers };
+}
+
+function mockFetch(handler) {
+  const original = globalThis.fetch;
+  globalThis.fetch = handler;
+  return () => { globalThis.fetch = original; };
+}
+
+test("1 图标只收位图：SVG/octet-stream 拒绝，PNG 带 CSP sandbox 与 nosniff", async () => {
+  const { env, cookie } = await setupEnv();
+  const svg = new Response("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+    { headers: { "content-type": "image/svg+xml" } });
+  let restore = mockFetch(async (url) => {
+    const u = String(url);
+    if (u.includes("itunes.apple.com")) {
+      return Response.json({ results: [{ trackName: "TestApp", artworkUrl100: "https://img.example/100x100bb.jpg" }] });
+    }
+    return svg.clone();
+  });
+  try {
+    // App Store 图是 SVG、favicon 也是 SVG：两条路都不能透传
+    const bad = await rawCall(env, "http://localhost/api/icon?name=TestApp&domain=example.com", { cookie });
+    assert.equal(bad.status, 404);
+  } finally { restore(); }
+
+  restore = mockFetch(async () => new Response(new Uint8Array([137, 80, 78, 71]),
+    { headers: { "content-type": "application/octet-stream" } }));
+  try {
+    const octet = await rawCall(env, "http://localhost/api/icon?domain=example.com", { cookie });
+    assert.equal(octet.status, 404);
+  } finally { restore(); }
+
+  restore = mockFetch(async () => new Response(new Uint8Array([137, 80, 78, 71]),
+    { headers: { "content-type": "image/png" } }));
+  try {
+    const ok = await rawCall(env, "http://localhost/api/icon?domain=example.com", { cookie });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("content-type"), "image/png");
+    assert.equal(ok.headers.get("content-security-policy"), "sandbox");
+    assert.equal(ok.headers.get("x-content-type-options"), "nosniff");
+  } finally { restore(); }
+});
+
+test("2 CSRF：异源 Origin 改设置被拒，同源与无 Origin 放行", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", webhook: "https://example.com/hook" } });
+  const evil = await rawCall(env, "http://localhost/api/settings", {
+    method: "POST", cookie,
+    headers: { "content-type": "text/plain", origin: "https://evil.axcs.top" },
+    body: JSON.stringify({ channel: "none" }),
+  });
+  assert.equal(evil.status, 403);
+  assert.equal((await call(env, "/api/settings", { cookie })).data.notify.channel, "webhook");
+  const same = await rawCall(env, "http://localhost/api/settings", {
+    method: "POST", cookie,
+    headers: { "content-type": "application/json", origin: "http://localhost" },
+    body: JSON.stringify({ channel: "webhook" }),
+  });
+  assert.equal(same.status, 200);
+  const noOrigin = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook" } });
+  assert.equal(noOrigin.status, 200);
+});
+
+test("3 导入去重按出现次数：同名同价仅备注不同不丢，重复导入不翻倍", async () => {
+  const { env, cookie } = await setupEnv();
+  const today = todayInTimezone();
+  const item = (notes) => ({ name: "iCloud", start_date: today, expiry_date: addDays(today, 30), cycle_months: 1, price: 21, notes });
+  const backup = { subscriptions: [item("我的"), item("家人的")] };
+  const first = await call(env, "/api/import", { method: "POST", cookie, body: backup });
+  assert.equal(first.data.imported, 2);
+  const second = await call(env, "/api/import", { method: "POST", cookie, body: backup });
+  assert.equal(second.data.imported, 0);
+  assert.equal(second.data.duplicates, 2);
+  const list = (await call(env, "/api/subscriptions", { cookie })).data.subscriptions;
+  assert.deepEqual(list.map((s) => s.notes).sort(), ["家人的", "我的"]);
+
+  // 库里已有 1 条同键、备份里 2 条：只补缺的那 1 条
+  const fresh = await setupEnv();
+  await addSub(fresh.env, fresh.cookie, { name: "iCloud", start_date: today, expiry_date: addDays(today, 30), price: 21, notes: "我的" });
+  const partial = await call(fresh.env, "/api/import", { method: "POST", cookie: fresh.cookie, body: backup });
+  assert.equal(partial.data.imported, 1);
+  assert.equal(partial.data.duplicates, 1);
+});
+
+test("4 提醒天数/价格填错报错，不静默吞掉；导入坏价格计入 skipped", async () => {
+  const base = { name: "测试", start_date: "2026-12-13", expiry_date: "2027-01-13", cycle_months: 1, price: 25 };
+  for (const bad of ["abc", "7;3", "400", "3.5", "-1", "7,abc"]) {
+    assert.match(validateSubscription({ ...base, reminder_days: bad }, "2026-12-13").error, /提前提醒/, bad);
+  }
+  assert.equal(validateSubscription({ ...base, reminder_days: "7, 3，1 0" }, "2026-12-13").value.reminder_days, "7,3,1,0");
+  assert.equal(validateSubscription({ ...base, reminder_days: "" }, "2026-12-13").value.reminder_days, "");
+  for (const bad of [-5, "abc", "25元", true, [25]]) {
+    assert.match(validateSubscription({ ...base, price: bad }, "2026-12-13").error, /价格/, String(bad));
+  }
+  assert.equal(validateSubscription({ ...base, price: "25.5" }, "2026-12-13").value.price, 25.5);
+  assert.equal(validateSubscription({ ...base, price: "" }, "2026-12-13").value.price, 0);
+
+  const { env, cookie } = await setupEnv();
+  const today = todayInTimezone();
+  const r = await call(env, "/api/import", {
+    method: "POST", cookie,
+    body: { subscriptions: [
+      { name: "坏价格", start_date: today, expiry_date: addDays(today, 30), cycle_months: 1, price: "25元" },
+      { name: "好价格", start_date: today, expiry_date: addDays(today, 30), cycle_months: 1, price: 25 },
+    ] },
+  });
+  assert.equal(r.data.imported, 1);
+  assert.equal(r.data.skipped, 1);
+
+  const sub = await addSub(env, cookie, { name: "月付", price: 25 });
+  assert.equal((await call(env, `/api/subscriptions/${sub.id}/renew`, { method: "POST", cookie, body: { price: -5 } })).status, 400);
+  assert.equal((await call(env, `/api/subscriptions/${sub.id}/renew`, { method: "POST", cookie, body: { price: "abc" } })).status, 400);
+});
+
+test("5 http 跳 https（308），localhost 不跳", async () => {
+  const env = makeEnv();
+  const page = await rawCall(env, "http://sub.example.com/?a=1");
+  assert.equal(page.status, 308);
+  assert.equal(page.headers.get("location"), "https://sub.example.com/?a=1");
+  const api = await rawCall(env, "http://sub.example.com/api/login", { method: "POST", body: "{}" });
+  assert.equal(api.status, 308);
+  assert.equal(api.headers.get("location"), "https://sub.example.com/api/login");
+  assert.equal((await rawCall(env, "http://localhost/")).status, 200);
+  assert.equal((await rawCall(env, "http://127.0.0.1/api/status")).status, 200);
+  assert.equal((await rawCall(env, "http://[::1]/")).status, 200);
+});
+
+function insertDue(env, count) {
+  const today = todayInTimezone();
+  const stmt = env.DB.db.prepare(
+    `INSERT INTO subscriptions (name, category, start_date, expiry_date, cycle_months, price, currency,
+      auto_renew, status, reminder_days, payment_method, notes, icon_domain, type, created_at, updated_at)
+     VALUES (?, '', ?, ?, 1, 25, 'CNY', 0, 'active', '7,3,1,0', '', '', '', 'subscription', 0, 0)`);
+  for (let i = 0; i < count; i++) stmt.run(`到期软件${i}`, addDays(today, -30), today);
+}
+
+test("8 提醒超长分片：120 条企业微信每片不超 2048 字节且全部送达", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x" },
+  });
+  insertDue(env, 120);
+  const contents = [];
+  const restore = mockFetch(async (url, opts) => {
+    contents.push(JSON.parse(opts.body).text.content);
+    return Response.json({ errcode: 0, errmsg: "ok" });
+  });
+  try {
+    const r = await runReminders(env);
+    assert.equal(r.ok, true);
+    assert.equal(r.sent, 120);
+    assert.ok(contents.length > 1, "应分片发送");
+    for (const c of contents) assert.ok(new TextEncoder().encode(c).length <= 2048, `分片超长 ${c.length}`);
+    const names = contents.flatMap((c) => [...c.matchAll(/到期软件\d+/g)].map((m) => m[0]));
+    assert.equal(new Set(names).size, 120);
+    assert.equal((await runReminders(env)).sent, 0);
+  } finally { restore(); }
+});
+
+test("8 分片中途失败：已发不重复，失败片重试补发", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x" },
+  });
+  insertDue(env, 60);
+  const contents = [];
+  let callNo = 0;
+  let failSecond = true;
+  const restore = mockFetch(async (url, opts) => {
+    callNo++;
+    contents.push(JSON.parse(opts.body).text.content);
+    if (failSecond && callNo === 2) return Response.json({ errcode: 93000, errmsg: "invalid webhook" });
+    return Response.json({ errcode: 0, errmsg: "ok" });
+  });
+  try {
+    const first = await runReminders(env);
+    assert.equal(first.ok, false);
+    assert.ok(first.sent > 0 && first.sent < 60, `部分成功 sent=${first.sent}`);
+    const firstNames = contents.flatMap((c) => [...c.matchAll(/到期软件\d+/g)].map((m) => m[0]));
+    const failedNames = [...contents[1].matchAll(/到期软件\d+/g)].map((m) => m[0]);
+    const okNames = firstNames.filter((n) => !failedNames.includes(n));
+    contents.length = 0;
+    failSecond = false;
+    const retry = await runReminders(env);
+    assert.equal(retry.ok, true);
+    assert.equal(retry.sent, failedNames.length);
+    const retryNames = contents.flatMap((c) => [...c.matchAll(/到期软件\d+/g)].map((m) => m[0]));
+    assert.deepEqual(retryNames.sort(), failedNames.sort());
+    assert.equal(retryNames.some((n) => okNames.includes(n)), false);
+    assert.equal((await runReminders(env)).sent, 0);
+  } finally { restore(); }
+});
+
+test("9 坏 JSON/空对象保存设置报错且不改已存设置；坏 JSON 续费不生效", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", webhook: "https://example.com/hook" } });
+  const badJson = await rawCall(env, "http://localhost/api/settings", {
+    method: "POST", cookie, headers: { "content-type": "application/json" }, body: "{bad json",
+  });
+  assert.equal(badJson.status, 400);
+  assert.equal((await call(env, "/api/settings", { cookie })).data.notify.channel, "webhook");
+  const empty = await call(env, "/api/settings", { method: "POST", cookie, body: {} });
+  assert.equal(empty.status, 400);
+  assert.equal((await call(env, "/api/settings", { cookie })).data.notify.channel, "webhook");
+  const bogus = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "bogus" } });
+  assert.equal(bogus.status, 400);
+  assert.equal((await call(env, "/api/settings", { cookie })).data.notify.channel, "webhook");
+
+  const sub = await addSub(env, cookie, { name: "月付" });
+  const badRenew = await rawCall(env, `http://localhost/api/subscriptions/${sub.id}/renew`, {
+    method: "POST", cookie, headers: { "content-type": "application/json" }, body: "{bad",
+  });
+  assert.equal(badRenew.status, 400);
+  const list = (await call(env, "/api/subscriptions", { cookie })).data.subscriptions;
+  assert.equal(list.find((s) => s.id === sub.id).expiry_date, sub.expiry_date);
+});
+
+test("10 Telegram ok:false 判失败并释放占位，修好后可重试", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "telegram", bot_token: "123:abc", chat_id: "42" },
+  });
+  insertDue(env, 1);
+  let ok = false;
+  const restore = mockFetch(async () => Response.json(
+    ok ? { ok: true, result: {} } : { ok: false, description: "Bad Request: chat not found" }));
+  try {
+    const failed = await runReminders(env);
+    assert.equal(failed.ok, false);
+    assert.equal(failed.sent, 0);
+    assert.match(failed.error, /chat not found/);
+    ok = true;
+    const retried = await runReminders(env);
+    assert.equal(retried.ok, true);
+    assert.equal(retried.sent, 1);
+    assert.equal((await runReminders(env)).sent, 0);
+  } finally { restore(); }
 });
