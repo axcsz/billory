@@ -1,5 +1,6 @@
 # 订阅管家（Cloudflare 版）
 
+[![CI](https://github.com/axcsz/subscription-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/axcsz/subscription-manager/actions/workflows/ci.yml)
 [![Deploy](https://github.com/axcsz/subscription-manager/actions/workflows/deploy.yml/badge.svg)](https://github.com/axcsz/subscription-manager/actions/workflows/deploy.yml)
 [![License: MIT](https://img.shields.io/github/license/axcsz/subscription-manager)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager/stargazers)
