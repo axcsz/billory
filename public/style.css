@@ -791,3 +791,38 @@ label input:focus-visible, label select:focus-visible, label textarea:focus-visi
 /* 按钮等所有元素选中不加外框 */
 :focus, :focus-visible { outline: none; box-shadow: none; }
 label.check input:focus-visible, .file-btn:focus-within, .type-switch label:focus-within { outline: none; box-shadow: none; }
+
+/* 手机端优化: 卡片紧凑, 筛选横滑, 间距收紧 */
+@media (max-width: 640px) {
+  .wrap { padding: 14px 12px calc(40px + env(safe-area-inset-bottom)); }
+  .topbar { margin-bottom: 10px; }
+  .top-actions .btn { padding: 7px 12px; min-height: 38px; font-size: 13.5px; }
+  .summary { padding: 14px; margin-bottom: 10px; }
+  .summary-main { gap: 10px; }
+  .hero-num { font-size: 28px; line-height: 38px; }
+  .summary-hero { grid-template-rows: 18px 38px 44px; gap: 10px; }
+  .currency-pill { height: 38px; padding: 7px 34px 7px 16px; font-size: 14px; }
+  .summary-side { padding-top: 0; }
+  .mini-stat { height: 38px; padding: 5px 6px; }
+  .mini-label { font-size: 12px; }
+  .mini-stat strong { font-size: 15px; }
+  .summary-yearly, .summary-side .summary-next { height: 44px; min-height: 44px; padding: 10px 16px; font-size: 13.5px; }
+  .charts-row { gap: 10px; }
+  .chart-card { padding: 12px 14px 6px; }
+  .toolbar { gap: 8px; margin-bottom: 8px; }
+  .toolbar #addBtn { padding: 8px 16px; min-height: 42px; white-space: nowrap; }
+  .toolbar input { min-height: 42px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; min-height: 38px; padding: 6px 14px; }
+  .sort-note { margin: 4px 2px 8px; }
+  .list { gap: 10px; }
+  .item { padding: 12px 14px 14px; }
+  .item-top { gap: 11px; margin-bottom: 4px; flex: none; }
+  .avatar { width: 40px; height: 40px; border-radius: 11px; font-size: 18px; }
+  .item-name { font-size: 15.5px; gap: 6px; }
+  .item-meta { font-size: 12.5px; line-height: 1.5; margin-top: 2px; }
+  .item-price { font-size: 17px; }
+  .item-actions { margin-top: 6px; padding-top: 6px; }
+  .item-actions .btn { min-height: 36px; padding: 5px 16px; }
+}
