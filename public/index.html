@@ -8,7 +8,8 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f8f6">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101613">
   <link rel="stylesheet" href="/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23b3402a'/><path d='M50 22a6 6 0 0 1 6 6c10 3 16 11 16 24l4 14H24l4-14c0-13 6-21 16-24a6 6 0 0 1 6-6z' fill='none' stroke='white' stroke-width='6' stroke-linejoin='round'/><circle cx='50' cy='78' r='6' fill='white'/></svg>">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/favicon.svg"><rect width='100' height='100' rx='22' fill='%23b3402a'/><path d='M50 22a6 6 0 0 1 6 6c10 3 16 11 16 24l4 14H24l4-14c0-13 6-21 16-24a6 6 0 0 1 6-6z' fill='none' stroke='white' stroke-width='6' stroke-linejoin='round'/><circle cx='50' cy='78' r='6' fill='white'/></svg>">
 <script>try{var d=document.documentElement,t=localStorage.getItem("sm-theme"),l=localStorage.getItem("sm-layout"),m=localStorage.getItem("sm-color-mode");
 if(t==="compact"){t="fresh";if(!l)l="compact"} // 旧版紧凑是主题, 迁移成布局
 if(!["fresh","warm","mono"].includes(t))t="fresh"; // 旧账本/深色高级已删, 迁移到清爽现代
@@ -23,7 +24,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     <header class="topbar">
       <div>
         <h1><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>Billory</h1>
-        <p class="subtitle" id="subtitle">订阅账本 · 自己的会员订阅，到期不忘续</p>
+        <p class="subtitle" id="subtitle">订阅账本</p>
       </div>
       <div class="top-actions" id="topActions" hidden>
         <button class="btn ghost" id="themeBtn" type="button">外观</button>
