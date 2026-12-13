@@ -726,3 +726,7 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .currency-pill:hover { border-color: var(--muted); }
 .summary-side .mini-stats { margin-top: 4px; }
 .summary-side .summary-next { margin-top: 12px; }
+
+/* 币种下拉固定在左列右端, 金额变化不推移 */
+.hero-amount { display: flex; justify-content: space-between; width: 100%; }
+.currency-pill { flex: none; }
