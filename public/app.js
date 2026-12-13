@@ -165,43 +165,43 @@ function render() {
     const key = s.category || "未分类";
     catMap.set(key, (catMap.get(key) || 0) + s.monthly_cost);
   }
-  const cats = [...catMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5);
+  const cats = [...catMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8);
   $("categoryWrap").hidden = cats.length < 2;
   if (cats.length >= 2) {
-    // 环形图: 纯 SVG 无依赖, 只算主币种占比不混币种; 低饱和配色浅深通用
-    const CAT_COLORS = ["#4c8a6d", "#7a9cc4", "#c49a6c", "#b07a8a", "#8a8fb0"];
-    const total = cats.reduce((sum, [, val]) => sum + val, 0);
-    const R = 52, CIRC = 2 * Math.PI * R;
-    let offset = 0;
-    const segments = cats.map(([name, val], i) => {
-      const frac = val / total;
-      const seg = `<circle class="donut-seg" data-cat="${i}" cx="70" cy="70" r="${R}" fill="none" stroke="${CAT_COLORS[i]}" stroke-width="18" stroke-dasharray="${Math.max(frac * CIRC - 2, 0)} ${CIRC}" stroke-dashoffset="${-offset * CIRC}" transform="rotate(-90 70 70)"><title>${esc(name)}：${esc(priceText(val, primary))}/月 · ${Math.round(frac * 100)}%</title></circle>`;
-      offset += frac;
-      return seg;
+    // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算主币种不混币种; 趋势按订阅开始日推算
+    const CAT_COLORS = ["#4c8a6d", "#7a9cc4", "#c49a6c", "#b07a8a", "#8a8fb0", "#6aa39a", "#c47a6c", "#9a8ac4"];
+    const W = 520, H = 220, padL = 46, padT = 14, plotH = 166, plotW = W - padL - 16;
+    const grid = (max) => [0, 1, 2, 3].map((i) => {
+      const y = padT + plotH - (plotH / 3) * i;
+      return `<line x1="${padL}" y1="${y}" x2="${W - 8}" y2="${y}" class="chart-grid"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end" class="chart-axis">${Math.round((max / 3) * i)}</text>`;
     }).join("");
-    const legend = cats.map(([name, val], i) =>
-      `<div class="donut-row" data-cat="${i}" title="${esc(name)}：${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · ${Math.round(val / total * 100)}%"><span class="donut-dot" style="background:${CAT_COLORS[i]}"></span><span class="donut-name">${esc(name)}</span><span class="donut-val">${esc(priceText(val, primary))}/月</span><span class="donut-pct">${Math.round(val / total * 100)}%</span></div>`
-    ).join("");
-    $("categoryBars").innerHTML = `
-      <div class="donut-wrap">
-        <div class="donut-chart">
-          <svg viewBox="0 0 140 140" role="img" aria-label="分类支出环形图">${segments}</svg>
-          <div class="donut-center"><span class="donut-total">${esc(priceText(total, primary))}</span><span class="donut-cur">${primary} / 月</span></div>
-        </div>
-        <div class="donut-legend">${legend}</div>
-      </div>`;
+    const now = new Date();
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const endStr = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
+      let sum = 0;
+      for (const sub of active) {
+        if (normalizeCurrency(sub.currency) !== primary || !sub.monthly_cost) continue;
+        if (sub.start_date && sub.start_date > endStr) continue;
+        sum += sub.monthly_cost;
+      }
+      months.push({ label: `${d.getMonth() + 1}月`, value: sum });
+    }
+    const tMax = Math.max(...months.map((m) => m.value), 1) * 1.15;
+    const pts = months.map((m, i) => [padL + (plotW / 5) * i, padT + plotH - (m.value / tMax) * plotH]);
+    const line = pts.map((pt) => pt.join(",")).join(" ");
+    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, primary))}/月</title></circle><text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
+    const total = cats.reduce((sum, [, val]) => sum + val, 0);
+    const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
+    const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
+    const bars = cats.map(([name, val], i) => {
+      const bh = Math.max(3, (val / bMax) * plotH);
+      const x = padL + slot * i + (slot - barW) / 2, y = padT + plotH - bh;
+      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(name)}</text></g>`;
+    }).join("");
+    $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出柱状图">${grid(bMax)}${bars}</svg>`;
   }
-
-  // 图例悬停时高亮对应圆环段
-  $("categoryBars").querySelectorAll(".donut-row").forEach((row) => {
-    row.addEventListener("mouseenter", () => {
-      $("categoryBars").querySelectorAll(".donut-seg").forEach((seg) =>
-        seg.style.opacity = seg.dataset.cat === row.dataset.cat ? "1" : ".35");
-    });
-    row.addEventListener("mouseleave", () => {
-      $("categoryBars").querySelectorAll(".donut-seg").forEach((seg) => seg.style.opacity = "");
-    });
-  });
 
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
