@@ -51,10 +51,10 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <section class="summary" aria-label="订阅概览">
         <div class="summary-main">
           <div class="summary-hero">
-            <span class="stat-label">折合每月支出</span>
-            <span class="stat-num hero-num" id="statMonthly">¥0</span>
-            <p class="summary-note"><span id="statYearly">一年约 ¥0</span><span id="statOtherCurrencies" hidden></span></p>
-            <p class="summary-next" id="statNext" hidden></p>
+            <span class="stat-label">每月支出</span>
+            <span class="hero-amount"><span class="stat-num hero-num" id="statMonthly">¥0</span><span class="currency-code" id="statCurrency">CNY</span></span>
+            <p class="summary-yearly" id="statYearly">一年约 ¥0</p>
+            <div class="currency-rows" id="statOtherCurrencies" hidden></div>
           </div>
           <div class="summary-grid">
             <div class="stat"><span class="stat-label">订阅中</span><span class="stat-num" id="statActive">0</span></div>
@@ -62,6 +62,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
             <div class="stat danger"><span class="stat-label">已过期</span><span class="stat-num" id="statExpired">0</span></div>
           </div>
         </div>
+        <div class="summary-next" id="statNext" hidden></div>
         <div class="category-wrap" id="categoryWrap" hidden>
           <h3 class="category-title">分类支出</h3>
           <div class="category-bars" id="categoryBars"></div>

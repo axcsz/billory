@@ -139,9 +139,10 @@ function render() {
   $("statExpired").textContent = expiredCount;
   const nextEl = $("statNext");
   nextEl.hidden = !next && !expiredCount;
-  nextEl.textContent = expiredCount
-    ? `有 ${expiredCount} 条已过期，优先处理`
-    : next ? `最近到期：${next.name} · ${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}（${shortDate(next.expiry_date)}）` : "";
+  const calIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  nextEl.innerHTML = expiredCount
+    ? `${calIcon}<span class="next-text">有 ${expiredCount} 条订阅已过期</span><span class="badge danger">优先处理</span>`
+    : next ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>` : "";
   $("statSoon").closest(".stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".stat").classList.toggle("zero", expiredCount === 0);
   // 按币种分别算月费，绝不混加（不做汇率换算）；主数字优先人民币，没有人民币订阅时用条数最多的币种
@@ -156,14 +157,14 @@ function render() {
   const primary = pickPrimaryCurrency(byCurrency);
   const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
   $("statMonthly").textContent = priceText(primaryMonthly, primary);
-  $("statYearly").textContent = "一年约 " + priceText(Math.round(primaryMonthly * 12), primary);
+  $("statCurrency").textContent = primary;
+  $("statYearly").textContent = `一年约 ${priceText(Math.round(primaryMonthly * 12), primary)} ${primary}`;
   const others = CURRENCY_ORDER.filter((code) => code !== primary && byCurrency.get(code)?.monthly > 0);
   $("statOtherCurrencies").hidden = !others.length;
-  if (others.length) {
-    $("statOtherCurrencies").textContent = "另有 "
-      + others.map((code) => `${priceText(byCurrency.get(code).monthly, code)}/月`).join(" · ")
-      + "（一年约 " + others.map((code) => priceText(Math.round(byCurrency.get(code).monthly * 12), code)).join(" · ") + "）";
-  }
+  $("statOtherCurrencies").innerHTML = others.map((code) => {
+    const monthly = byCurrency.get(code).monthly;
+    return `<div class="currency-row"><span class="currency-code">${code}</span><span class="currency-monthly">${esc(priceText(monthly, code))}/月</span><span class="currency-yearly">一年约 ${esc(priceText(Math.round(monthly * 12), code))}</span></div>`;
+  }).join("");
 
   const catMap = new Map();
   for (const s of active) {
