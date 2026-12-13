@@ -312,8 +312,8 @@ test("属性·推送时间只认整 5 分钟，窗口恒为到点后 60 分钟",
       const now = new Date(Date.UTC(2026, 11, 14, 0, minute - 8 * 60));
       if (isNotifyTimeDue(now, "Asia/Shanghai", target)) dueMinutes += 5;
     }
-    // 23:55 的窗口跨到次日 00:55，同一天内只数到 5 分钟
-    assert.equal(dueMinutes, target === "23:55" ? 5 : 60, target);
+    // 23:55 的窗口跨午夜到 00:55，全天数下来仍是完整的 60 分钟
+    assert.equal(dueMinutes, 60, target);
   }
 });
 
@@ -636,4 +636,203 @@ test("速度预算·热请求 D1 往返不超标（首页列表/增删改/登录
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} })) <= 3, "续费");
   assert.ok(await measure(() => call(env, "/api/login", { method: "POST", body: { password: "wrong" } })) <= 1, "登录失败");
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "DELETE", cookie })) <= 2, "删除");
+});
+
+// ---------- 2026-12-14 极致打磨新增不变量 ----------
+test("属性·月末锚点续费不漂移（1月31日续两次回3月31日）", () => {
+  for (let i = 0; i < 200; i++) {
+    const y = int(2024, 2032), anchor = int(28, 31), cycle = pick([1, 3, 6, 12]);
+    let date = `${y}-01-${pad(Math.min(anchor, 31))}`;
+    for (let step = 0; step < 24; step++) {
+      date = addMonths(date, cycle, anchor);
+      const [yy, mm, dd] = date.split("-").map(Number);
+      const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+      assert.equal(dd, Math.min(anchor, last), `${date} anchor=${anchor}`);
+    }
+  }
+  assert.equal(addMonths("2027-01-31", 1, 31), "2027-02-28");
+  assert.equal(addMonths("2027-02-28", 1, 31), "2027-03-31");
+});
+
+test("属性·乐观锁：旧 updated_at 的编辑/续费/删除恒 409 且不改数据", async () => {
+  const today = todayInTimezone();
+  const { env, cookie } = await setupEnv();
+  const created = (await call(env, "/api/subscriptions", {
+    method: "POST", cookie,
+    body: { name: "锁", start_date: today, expiry_date: addDaysStr(today, 30), price: 10 },
+  })).data.subscription;
+  const stale = created.updated_at - 1000;
+  for (const attempt of [
+    () => call(env, `/api/subscriptions/${created.id}`, { method: "PUT", cookie, body: { notes: "旧", expected_updated_at: stale } }),
+    () => call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: { expected_updated_at: stale } }),
+    () => call(env, `/api/subscriptions/${created.id}`, { method: "DELETE", cookie, body: { expected_updated_at: stale } }),
+  ]) {
+    assert.equal((await attempt()).status, 409);
+  }
+  const after = (await call(env, "/api/subscriptions", { cookie })).data.subscriptions[0];
+  assert.equal(after.expiry_date, created.expiry_date);
+  assert.equal(after.notes, "");
+  // 带正确版本能成功；删掉后再操作是 404 不是 500
+  const ok = await call(env, `/api/subscriptions/${created.id}/renew`, {
+    method: "POST", cookie, body: { expected_updated_at: created.updated_at },
+  });
+  assert.equal(ok.status, 200);
+  await call(env, `/api/subscriptions/${created.id}`, { method: "DELETE", cookie });
+  assert.equal((await call(env, `/api/subscriptions/${created.id}`, {
+    method: "PUT", cookie, body: { notes: "x", expected_updated_at: ok.data.subscription.updated_at },
+  })).status, 404);
+  assert.equal((await call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} })).status, 404);
+});
+
+test("属性·校验严格化：对象名字/大小写枚举/小数周期/年份9999 恒拒绝", () => {
+  const base = { name: "x", start_date: "2026-12-14", expiry_date: "2027-01-14", cycle_months: 1, price: 1 };
+  for (const bad of [
+    { ...base, name: {} }, { ...base, name: [] }, { ...base, category: {} },
+    { ...base, type: "BUYOUT" }, { ...base, status: "Cancelled" },
+    { ...base, cycle_months: 1.9 }, { ...base, cycle_months: "1abc" },
+    { ...base, expiry_date: "9999-12-01" }, { ...base, start_date: "1999-01-01" },
+    { ...base, icon_domain: {} }, { ...base, notes: true },
+  ]) {
+    assert.ok(validateSubscription(bad, "2026-12-14").error, JSON.stringify(bad));
+  }
+  assert.equal(validateSubscription({ ...base, cycle_months: "3" }, "2026-12-14").value.cycle_months, 3);
+});
+
+test("属性·超大请求体恒 413，密码超长不进哈希", async () => {
+  const { env, cookie } = await setupEnv();
+  const big = JSON.stringify({ name: "x".repeat(70 * 1024) });
+  assert.equal((await call(env, "/api/subscriptions", { method: "POST", cookie, rawBody: big })).status, 413);
+  assert.equal((await call(env, "/api/login", { method: "POST", body: { password: "x".repeat(300) } })).status, 401);
+});
+
+test("属性·改密码猜当前密码限速，改密后旧会话恒失效", async () => {
+  const { env, cookie } = await setupEnv();
+  let last;
+  for (let i = 0; i < 12; i++) {
+    last = await call(env, "/api/password", {
+      method: "POST", cookie,
+      body: { current_password: "wrong-" + i, new_password: "newsecret123" },
+      headers: { "cf-connecting-ip": "2001:db8:1:2::" + i.toString(16) },
+    });
+  }
+  assert.equal(last.status, 429); // IPv6 同 /64 换地址也算同一来源
+  const { env: env2, cookie: cookie2 } = await setupEnv();
+  const changed = await call(env2, "/api/password", {
+    method: "POST", cookie: cookie2,
+    body: { current_password: "secret123", new_password: "newsecret123" },
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await call(env2, "/api/subscriptions", { cookie: cookie2 })).status, 401);
+  assert.equal((await call(env2, "/api/subscriptions", { cookie: changed.cookie })).status, 200);
+  assert.equal((await call(env2, "/api/login", { method: "POST", body: { password: "secret123" } })).status, 401);
+});
+
+test("属性·旧 SHA-256 哈希登录后自动升级为 PBKDF2", async () => {
+  const { env } = await setupEnv();
+  const salt = "abcd1234";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ":secret123"));
+  const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  env.DB.db.prepare("UPDATE settings SET value = ? WHERE key = 'password_hash'").run(`${salt}:${hex}`);
+  assert.equal((await call(env, "/api/login", { method: "POST", body: { password: "secret123" } })).status, 200);
+  const stored = env.DB.db.prepare("SELECT value FROM settings WHERE key = 'password_hash'").get().value;
+  assert.ok(stored.startsWith("pbkdf2$"), stored.slice(0, 20));
+  assert.equal(await verifyPassword("secret123", "pbkdf2$abc$zz$yy"), false);
+  assert.equal(await verifyPassword("secret123", "pbkdf2$100000$abc$" + "0".repeat(64)), false);
+});
+
+test("属性·通知配置加密存储：库里无明文密钥，读回一致，丢钥匙明确报错", async () => {
+  const { env, cookie } = await setupEnv();
+  env.NOTIFY_ENCRYPTION_KEY = "test-key-please-rotate";
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "telegram", bot_token: "123456:SECRET-TOKEN", chat_id: "-1001", notify_time: "10:00" },
+  });
+  const raw = env.DB.db.prepare("SELECT value FROM settings WHERE key = 'notify_config'").get().value;
+  assert.ok(raw.startsWith("enc:v1:"), raw.slice(0, 20));
+  assert.ok(!raw.includes("SECRET-TOKEN"));
+  const got = await call(env, "/api/settings", { cookie });
+  assert.equal(got.data.notify.has_bot_token, true);
+  assert.equal(got.data.notify.notify_time, "10:00");
+  delete env.NOTIFY_ENCRYPTION_KEY;
+  const lost = await call(env, "/api/settings", { cookie });
+  assert.equal(lost.status, 500);
+  assert.match(lost.data.error, /NOTIFY_ENCRYPTION_KEY/);
+});
+
+test("属性·通知配置损坏恒明确报错，不静默变不提醒", async () => {
+  const { env, cookie } = await setupEnv();
+  env.DB.db.prepare("INSERT INTO settings (key, value) VALUES ('notify_config', 'null') ON CONFLICT(key) DO UPDATE SET value = 'null'").run();
+  const res = await call(env, "/api/settings", { cookie });
+  assert.equal(res.status, 500);
+  assert.match(res.data.error, /损坏/);
+  const save = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "none" } });
+  assert.equal(save.status, 500);
+});
+
+test("属性·并发导入同一备份不翻倍（导入锁）", async () => {
+  const today = todayInTimezone();
+  const { env, cookie } = await setupEnv();
+  const list = Array.from({ length: 5 }, (_, i) => ({
+    name: "并发" + i, start_date: today, expiry_date: addDaysStr(today, 30), price: 10,
+  }));
+  const [a, b] = await Promise.all([
+    call(env, "/api/import", { method: "POST", cookie, body: { subscriptions: list } }),
+    call(env, "/api/import", { method: "POST", cookie, body: { subscriptions: list } }),
+  ]);
+  const statuses = [a.status, b.status].sort();
+  assert.ok(statuses[0] === 200 && (statuses[1] === 200 || statuses[1] === 409), statuses.join(","));
+  const subs = (await call(env, "/api/subscriptions", { cookie })).data.subscriptions;
+  assert.equal(subs.length, 5);
+});
+
+test("属性·提醒占位崩溃回收：未确认占位超15分钟重发，已确认不重发", async () => {
+  const { env, cookie } = await setupEnv();
+  const today = todayInTimezone();
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "webhook", webhook: "https://example.com/hook", notify_time: "09:00" },
+  });
+  const created = (await call(env, "/api/subscriptions", {
+    method: "POST", cookie,
+    body: { name: "回收", start_date: today, expiry_date: addDaysStr(today, 3), price: 1, reminder_days: "3" },
+  })).data.subscription;
+  // 模拟上次占位后崩溃：未确认且已过 20 分钟
+  env.DB.db.prepare(
+    "INSERT INTO reminder_log (subscription_id, expiry_date, days_left, sent_date, claimed_at, sent) VALUES (?, ?, 3, ?, ?, 0)"
+  ).run(created.id, created.expiry_date, today, Date.now() - 20 * 60000);
+  let sent = 0;
+  const restore = mockFetch(async () => { sent++; return new Response("{}", { status: 200 }); });
+  try {
+    const first = await runReminders(env);
+    assert.equal(first.sent, 1);
+    const second = await runReminders(env);
+    assert.equal(second.sent, 0);
+    assert.equal(sent, 1);
+  } finally { restore(); }
+});
+
+test("属性·CSP 哈希与内联脚本恒一致（改内联脚本必须同步 _headers）", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const headers = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(scripts.length >= 1);
+  for (const script of scripts) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
+    const hash = "sha256-" + Buffer.from(digest).toString("base64");
+    assert.ok(headers.includes(hash), `CSP 缺哈希 ${hash}`);
+  }
+  assert.ok(!/ on(load|error|click)=/.test(html), "页面不许有内联事件处理器");
+  const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(!/ on(load|error)=/.test(appJs), "app.js 不许拼内联事件处理器");
+});
+
+test("属性·前端 logic 与后端 addMonths/币种恒一致", async () => {
+  const logic = await import("../public/logic.js");
+  for (let i = 0; i < 300; i++) {
+    const date = randomDate(), months = int(1, 36), anchor = int(0, 31);
+    assert.equal(logic.addMonths(date, months, anchor), addMonths(date, months, anchor), `${date}+${months}@${anchor}`);
+    const currency = pick(["CNY", "USD", "JPY", "¥", "$", "JP¥", "xxx", ""]);
+    assert.equal(logic.normalizeCurrency(currency), normalizeCurrency(currency), currency);
+  }
 });

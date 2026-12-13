@@ -112,10 +112,10 @@ test("买断校验：不要求到期日，到期相关字段归零", () => {
   assert.equal(validateSubscription({ name: "x", type: "buyout", start_date: "2026-01-01", expiry_date: "不是日期" }, "2026-12-13").error, undefined);
 });
 
-test("旧备份兼容：无 type 按订阅，未知 type 也按订阅", () => {
+test("无 type 按订阅；未知 type 严格报错（旧备份兼容在导入口做）", () => {
   const base = { name: "旧", start_date: "2026-12-13", expiry_date: "2027-01-13", cycle_months: 1, price: 25 };
   assert.equal(validateSubscription(base, "2026-12-13").value.type, "subscription");
-  assert.equal(validateSubscription({ ...base, type: "whatever" }, "2026-12-13").value.type, "subscription");
+  assert.match(validateSubscription({ ...base, type: "whatever" }, "2026-12-13").error, /类型不对/);
   assert.match(validateSubscription({ name: "旧", start_date: "2026-12-13" }, "2026-12-13").error, /到期日期/);
 });
 
