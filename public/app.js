@@ -59,9 +59,9 @@ function esc(s) {
 }
 
 const AVATAR_COLORS = [
-  ["#f3e9e2", "#9a4a2f"], ["#e8ede4", "#4c6b52"], ["#f0ead8", "#8a6d2f"],
-  ["#e6eaee", "#46586a"], ["#efe6e0", "#7d5548"], ["#e9e7df", "#5c5a4e"],
-  ["#f2e7e4", "#96504a"], ["#e7ece7", "#3f6b5e"],
+  ["#f6ddcf", "#9a4a2f"], ["#d9e8d2", "#3f6b45"], ["#f3e3b8", "#8a6d1f"],
+  ["#d3e0ee", "#3d5a7a"], ["#f0d9c8", "#7d4a38"], ["#e3ddc8", "#5c5a3e"],
+  ["#f4d2cc", "#96504a"], ["#cfe6da", "#2f6b5e"],
 ];
 
 // 常见 app 名字 -> 官网域名，用来自动取图标；识别不到可用彩色字头像，或在编辑里手填域名
@@ -189,14 +189,14 @@ function render() {
     const tMax = Math.max(...months.map((m) => m.value), 1) * 1.15;
     const pts = months.map((m, i) => [padL + (plotW / 5) * i, padT + plotH - (m.value / tMax) * plotH]);
     const line = pts.map((pt) => pt.join(",")).join(" ");
-    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, primary))}/月</title></circle><text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
+    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, primary))}/月</title></circle>${months[i].value ? `<text x="${pt[0]}" y="${pt[1] - 9}" text-anchor="middle" class="chart-value">${esc(priceText(months[i].value, primary))}</text>` : ""}<text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
     const total = cats.reduce((sum, [, val]) => sum + val, 0);
     const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
     const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
     const bars = cats.map(([name, val], i) => {
       const bh = Math.max(3, (val / bMax) * plotH);
       const x = padL + slot * i + (slot - barW) / 2, y = padT + plotH - bh;
-      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(name)}</text></g>`;
+      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="chart-value">${esc(priceText(val, primary))}</text><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(name)}</text></g>`;
     }).join("");
     $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出柱状图">${grid(bMax)}${bars}</svg>`;
   }
@@ -268,7 +268,7 @@ function render() {
       : s.days_left <= 7 ? "soon" : "";
     const meta = [
       `<span class="expiry">到期 ${esc(shortDate(s.expiry_date))}</span>`,
-      [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "未开自动续费", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
+      [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
     ].filter(Boolean).join("<br>");
     const pct = cycleProgress(s);
     return `

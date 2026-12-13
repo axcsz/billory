@@ -766,3 +766,14 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .mini-icon { flex: none; color: var(--muted); }
 .mini-stat { gap: 6px; }
 .summary-yearly { gap: 10px; }
+
+/* 卡片紧凑 + 价格同行 + 图表数值标签 */
+.item { padding: 14px 16px 12px; display: flex; flex-direction: column; }
+.item-actions { margin-top: auto; padding-top: 10px; }
+.item-top { margin-bottom: 10px; }
+.item-actions .btn { min-height: 38px; padding: 6px 18px; }
+.item-price { white-space: nowrap; }
+.item-price small { display: inline; margin-left: 2px; }
+.progress-row { margin-top: 7px; }
+.chart-value { fill: var(--text); font-size: 12px; font-weight: 650; }
+html[data-mode="dark"] .avatar { background: color-mix(in srgb, var(--avatar-bg, var(--grey-bg)) 38%, var(--card)); }
