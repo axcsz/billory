@@ -400,3 +400,59 @@ dialog::backdrop { background: rgba(23,20,16,.48); backdrop-filter: blur(2px); }
   .top-actions .btn { padding: 8px 13px; font-size: 14px; }
   .subtitle { font-size: 13px; }
 }
+
+/* ---- 主题 (2026-12-13): 颜色+排版一起换 ---- */
+.theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.theme-option { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--text); font-size: 13.5px; cursor: pointer; }
+.theme-option.active { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); font-weight: 700; }
+.theme-swatch { width: 44px; height: 32px; border-radius: 8px; border: 1px solid var(--border); display: flex; align-items: flex-end; padding: 5px; }
+.theme-swatch span { width: 18px; height: 6px; border-radius: 3px; }
+
+/* 清爽现代 */
+html[data-theme="fresh"] { color-scheme: light; --bg:#f7f8f7; --card:#fff; --text:#14201a; --muted:#68766e; --border:#e3e8e3; --border-strong:#c4cfc6; --ink:#0e7a4d; --ink-text:#fff; --primary:#0e7a4d; --primary-hover:#0a623e; --accent-text:#0e7a4d; --danger:#c0392b; --ok:#0e7a4d; --radius:20px; --shadow:0 2px 14px rgba(20,32,26,.06); }
+html[data-theme="fresh"] h1, html[data-theme="fresh"] .stat-value, html[data-theme="fresh"] .item-price { font-family: inherit; }
+html[data-theme="fresh"] .summary { border-top: none; }
+html[data-theme="fresh"] .cat-bar span, html[data-theme="fresh"] .progress span { background: #0e7a4d; }
+html[data-theme="fresh"] .item.soon .progress span { background: #e08a1e; }
+
+/* 深色高级 */
+html[data-theme="dark"] { color-scheme: dark; --bg:#17181c; --card:#212329; --text:#ece9e2; --muted:#9b978c; --border:#33363f; --border-strong:#454a56; --ink:#e0a458; --ink-text:#1c1608; --primary:#e0a458; --primary-hover:#eda964; --primary-text:#1c1608; --accent-text:#e0a458; --warn:#e0a458; --warn-bg:#3d2f1a; --danger:#e06c5a; --danger-bg:#3d231c; --ok:#8fc7a5; --grey-text:#b8b4a8; --grey-bg:#33363f; --radius:18px; --shadow:none; }
+html[data-theme="dark"] .cat-bar span, html[data-theme="dark"] .progress span { background: #e0a458; }
+html[data-theme="dark"] .avatar { background: color-mix(in srgb, var(--avatar-bg, var(--grey-bg)) 25%, var(--card)); color: color-mix(in srgb, var(--avatar-fg, var(--grey-text)) 50%, var(--text)); }
+
+/* 活泼暖色 */
+html[data-theme="warm"] { color-scheme: light; --bg:#fff8ef; --card:#fff; --text:#2b2118; --muted:#8a7a68; --border:#f0e2cf; --border-strong:#e2cdb0; --ink:#e85d3d; --ink-text:#fff; --primary:#e85d3d; --primary-hover:#d14e30; --accent-text:#e85d3d; --danger:#d63c2a; --ok:#3f7a3a; --radius:24px; --shadow:0 4px 0 #f0e2cf; }
+html[data-theme="warm"] .summary { border-top: none; border-bottom: 2px dashed var(--border); }
+html[data-theme="warm"] .item { border-width: 2px; }
+html[data-theme="warm"] .item-actions { border-top: 2px dashed var(--border); }
+html[data-theme="warm"] .avatar { width: 56px; height: 56px; border-radius: 18px; }
+html[data-theme="warm"] .item-price, html[data-theme="warm"] .stat-value { color: #e85d3d; }
+html[data-theme="warm"] .cat-bar { height: 8px; } html[data-theme="warm"] .cat-bar span { background: #e85d3d; }
+html[data-theme="warm"] .progress { height: 8px; } html[data-theme="warm"] .progress span { background: linear-gradient(90deg,#f2a03d,#e85d3d); }
+
+/* 极简黑白: 无卡片, 纯列表排版 */
+html[data-theme="mono"] { color-scheme: light; --bg:#fff; --card:#fff; --text:#111; --muted:#777; --border:#e5e5e5; --border-strong:#bbb; --ink:#111; --ink-text:#fff; --primary:#111; --primary-hover:#333; --accent-text:#111; --danger:#c00; --ok:#111; --radius:0; --shadow:none; }
+html[data-theme="mono"] h1 { font-size: 34px; letter-spacing: -.03em; }
+html[data-theme="mono"] .summary { border-top: 2px solid #111; }
+html[data-theme="mono"] .item { border: none; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: 18px 2px; }
+html[data-theme="mono"] .list { gap: 0; }
+html[data-theme="mono"] .item-actions { border-top: none; }
+html[data-theme="mono"] .btn { border-radius: 999px; }
+html[data-theme="mono"] .avatar { border-radius: 50%; }
+html[data-theme="mono"] .cat-bar span, html[data-theme="mono"] .progress span { background: #111; }
+@media (min-width: 1024px) { html[data-theme="mono"] .list { grid-template-columns: 1fr; } }
+
+/* 紧凑列表: 密排, 一屏看更多 */
+html[data-theme="compact"] { color-scheme: light; --bg:#f4f5f7; --card:#fff; --text:#1a1d24; --muted:#6b7280; --border:#e2e5ea; --border-strong:#c3c9d4; --ink:#3457d5; --ink-text:#fff; --primary:#3457d5; --primary-hover:#2a48b3; --accent-text:#3457d5; --danger:#d63c2a; --ok:#1e7a4d; --radius:12px; --shadow:none; }
+html[data-theme="compact"] .wrap { padding-top: 16px; }
+html[data-theme="compact"] h1 { font-size: 21px; }
+html[data-theme="compact"] .summary { border-top: none; padding: 4px 0 10px; }
+html[data-theme="compact"] .stat-value { font-size: 21px; }
+html[data-theme="compact"] .item { padding: 12px 14px; }
+html[data-theme="compact"] .list { gap: 8px; }
+html[data-theme="compact"] .avatar { width: 38px; height: 38px; border-radius: 10px; }
+html[data-theme="compact"] .item-name { font-size: 15px; }
+html[data-theme="compact"] .item-price { font-size: 16px; }
+html[data-theme="compact"] .item-actions { margin-top: 8px; padding-top: 8px; }
+html[data-theme="compact"] .item-actions .btn { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+html[data-theme="compact"] .cat-bar span, html[data-theme="compact"] .progress span { background: #3457d5; }

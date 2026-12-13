@@ -832,3 +832,31 @@ init().catch((err) => {
   $("authError").textContent = "连不上服务器，请刷新页面再试。（" + err.message + "）";
   $("authError").hidden = false;
 });
+
+// ---- 主题切换 (2026-12-13): 账本/清爽/深色/暖色/极简/紧凑, 存在本机浏览器 ----
+const THEMES = [
+  ["ledger", "账本", "#f3f4ee", "#20211c"],
+  ["fresh", "清爽现代", "#f7f8f7", "#0e7a4d"],
+  ["dark", "深色高级", "#17181c", "#e0a458"],
+  ["warm", "活泼暖色", "#fff8ef", "#e85d3d"],
+  ["mono", "极简黑白", "#ffffff", "#111111"],
+  ["compact", "紧凑列表", "#f4f5f7", "#3457d5"],
+];
+function applyTheme(name) {
+  if (!THEMES.some(([k]) => k === name)) name = "ledger";
+  document.documentElement.dataset.theme = name;
+  try { localStorage.setItem("sm-theme", name); } catch {}
+  document.querySelectorAll(".theme-option").forEach((el) =>
+    el.classList.toggle("active", el.dataset.theme === name));
+}
+$("themeGrid").innerHTML = THEMES.map(([key, label, bg, fg]) =>
+  `<button type="button" class="theme-option" data-theme="${key}">
+     <span class="theme-swatch" style="background:${bg}"><span style="background:${fg}"></span></span>${label}
+   </button>`).join("");
+$("themeGrid").addEventListener("click", (e) => {
+  const btn = e.target.closest(".theme-option");
+  if (btn) applyTheme(btn.dataset.theme);
+});
+$("themeBtn").addEventListener("click", () => $("themeDialog").showModal());
+$("themeClose").addEventListener("click", () => $("themeDialog").close());
+applyTheme(document.documentElement.dataset.theme || "ledger");

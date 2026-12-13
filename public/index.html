@@ -9,6 +9,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161714">
   <link rel="stylesheet" href="/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23b3402a'/><path d='M50 22a6 6 0 0 1 6 6c10 3 16 11 16 24l4 14H24l4-14c0-13 6-21 16-24a6 6 0 0 1 6-6z' fill='none' stroke='white' stroke-width='6' stroke-linejoin='round'/><circle cx='50' cy='78' r='6' fill='white'/></svg>">
+<script>try{var t=localStorage.getItem("sm-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
   <a class="skip-link" href="#list">跳到订阅列表</a>
@@ -19,6 +20,7 @@
         <p class="subtitle" id="subtitle">自己的会员订阅，到期不忘续</p>
       </div>
       <div class="top-actions" id="topActions" hidden>
+        <button class="btn ghost" id="themeBtn" type="button" aria-haspopup="true">主题</button>
         <button class="btn ghost" id="settingsBtn" type="button">设置</button>
         <button class="btn ghost" id="logoutBtn" type="button">退出</button>
       </div>
@@ -246,5 +248,10 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="/app.js"></script>
+<dialog id="themeDialog" aria-labelledby="themeTitle">
+    <h2 id="themeTitle">选择主题</h2>
+    <div class="theme-grid" id="themeGrid"></div>
+    <div class="dialog-actions"><button class="btn" type="button" id="themeClose">关闭</button></div>
+  </dialog>
 </body>
 </html>
