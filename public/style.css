@@ -715,3 +715,7 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .currency-detail-monthly { font-size: 30px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .currency-detail-per { font-size: 15px; color: var(--muted); font-weight: 500; }
 .currency-detail-yearly { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+/* 图表卡上下收窄 */
+.chart-card { padding: 14px 20px 8px; }
+.chart-sub { margin-bottom: 4px; }

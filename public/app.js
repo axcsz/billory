@@ -173,7 +173,7 @@ function render() {
   if (cats.length >= 2) {
     // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算主币种不混币种; 趋势按订阅开始日推算
     const CAT_COLORS = ["#4c8a6d", "#7a9cc4", "#c49a6c", "#b07a8a", "#8a8fb0", "#6aa39a", "#c47a6c", "#9a8ac4"];
-    const W = 520, H = 220, padL = 46, padT = 14, plotH = 166, plotW = W - padL - 16;
+    const W = 520, H = 176, padL = 46, padT = 10, plotH = 128, plotW = W - padL - 16;
     const grid = (max) => [0, 1, 2, 3].map((i) => {
       const y = padT + plotH - (plotH / 3) * i;
       return `<line x1="${padL}" y1="${y}" x2="${W - 8}" y2="${y}" class="chart-grid"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end" class="chart-axis">${Math.round((max / 3) * i)}</text>`;
