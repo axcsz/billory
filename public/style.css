@@ -1,17 +1,17 @@
-/* 订阅管家视觉方向「账本」: 青灰纸底 + 墨色字, 朱砂红只作到期语义与危险操作。
+/* 订阅管家视觉方向: 克制工具风, 红色只作到期语义与危险操作。
    Operate 模式克制优先: 主操作用墨色实心, 红色留给真正临期/过期, 不做装饰。
    按 impeccable(critique/audit/polish + craft-floor)与 Vercel Web Interface Guidelines 打磨。 */
 :root {
   color-scheme: light;
-  --bg: #f3f4ee; --card: #fdfdfa; --text: #20211c; --muted: #66695e;
-  --border: #dde0d2; --border-strong: #bcc0aa;
-  --ink: #20211c; --ink-text: #f3f4ee;
-  --primary: #b3402a; --primary-hover: #9c3623; --primary-text: #fff;
-  --accent-text: #b3402a;
-  --warn: #8f5a05; --warn-bg: #f7ecd4;
-  --danger: #b3402a; --danger-bg: #f9e3dc;
-  --ok: #3f6b4f;
-  --grey-text: #575a4e; --grey-bg: #e6e8dc;
+  --bg: #f6f8f6; --card: #fff; --text: #14201a; --muted: #5f6f64;
+  --border: #e1e8e1; --border-strong: #c2cec4;
+  --ink: #0e7a4d; --ink-text: #fff;
+  --primary: #0e7a4d; --primary-hover: #0a623e; --primary-text: #fff;
+  --accent-text: #0e7a4d;
+  --warn: #8a5a00; --warn-bg: #fbf0d9;
+  --danger: #b3261e; --danger-bg: #fbe9e7;
+  --ok: #0e7a4d;
+  --grey-text: #5c665e; --grey-bg: #e8ede8;
   --radius: 14px; --radius-control: 10px;
   --shadow: 0 1px 2px rgba(33,29,24,.05);
 }
@@ -20,16 +20,16 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --bg: #161714; --card: #201d19; --text: #ece7dd; --muted: #a39a8b;
-    --border: #37312a; --border-strong: #554c3e;
-    --ink: #ece7dd; --ink-text: #20211c;
-    --primary: #c7502f; --primary-hover: #d45c38; --primary-text: #fff;
-    --accent-text: #e88a72;
+    --bg: #101613; --card: #18201b; --text: #e6efe8; --muted: #9db3a4;
+    --border: #27332b; --border-strong: #3a4a3f;
+    --ink: #35b57f; --ink-text: #062015;
+    --primary: #35b57f; --primary-hover: #45c48d; --primary-text: #062015;
+    --accent-text: #4cc38a;
     --warn: #e0aa4e; --warn-bg: #38300f;
-    --danger: #e88a72; --danger-bg: #3d231c;
-    --ok: #8fb996;
-    --grey-text: #b8b0a0; --grey-bg: #37312a;
-    --shadow: 0 1px 2px rgba(0,0,0,.35);
+    --danger: #f0937f; --danger-bg: #3d231c;
+    --ok: #4cc38a;
+    --grey-text: #b3c2b6; --grey-bg: #27332b;
+    --shadow: 0 1px 3px rgba(0,0,0,.35);
   }
 }
 * { box-sizing: border-box; }
@@ -416,12 +416,8 @@ dialog::backdrop { background: rgba(23,20,16,.48); backdrop-filter: blur(2px); }
 
 /* 外观三维度 (2026-12-13 xiaobai 定): 主题(配色) x 色彩模式(浅/深/跟随系统) x 布局(舒适/紧凑)。
    一套骨架: 排版/圆角/阴影/字体全一致, 主题只换配色, 每套主题都有浅深两版。 */
-html[data-theme="ledger"][data-mode="light"] { color-scheme: light; --bg:#f3f4ee; --card:#fdfdfa; --text:#20211c; --muted:#66695e; --border:#dde0d2; --border-strong:#bcc0aa; --ink:#20211c; --ink-text:#f3f4ee; --primary:#b3402a; --primary-hover:#9c3623; --primary-text:#fff; --accent-text:#b3402a; --warn:#8f5a05; --warn-bg:#f7ecd4; --danger:#b3402a; --danger-bg:#f9e3dc; --ok:#3f6b4f; --grey-text:#575a4e; --grey-bg:#e6e8dc; --radius:14px; --shadow:0 1px 3px rgba(32,33,28,.07); }
-html[data-theme="ledger"][data-mode="dark"] { color-scheme: dark; --bg:#161714; --card:#201d19; --text:#ece7dd; --muted:#a39a8b; --border:#37312a; --border-strong:#554c3e; --ink:#ece7dd; --ink-text:#20211c; --primary:#c7502f; --primary-hover:#d45c38; --primary-text:#fff; --accent-text:#e88a72; --warn:#e0aa4e; --warn-bg:#38300f; --danger:#e88a72; --danger-bg:#3d231c; --ok:#8fb996; --grey-text:#b8b0a0; --grey-bg:#37312a; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
 html[data-theme="fresh"][data-mode="light"] { color-scheme: light; --bg:#f6f8f6; --card:#fff; --text:#14201a; --muted:#5f6f64; --border:#e1e8e1; --border-strong:#c2cec4; --ink:#0e7a4d; --ink-text:#fff; --primary:#0e7a4d; --primary-hover:#0a623e; --primary-text:#fff; --accent-text:#0e7a4d; --warn:#8a5a00; --warn-bg:#fbf0d9; --danger:#b3261e; --danger-bg:#fbe9e7; --ok:#0e7a4d; --grey-text:#5c665e; --grey-bg:#e8ede8; --radius:14px; --shadow:0 1px 3px rgba(20,32,26,.07); }
 html[data-theme="fresh"][data-mode="dark"] { color-scheme: dark; --bg:#101613; --card:#18201b; --text:#e6efe8; --muted:#9db3a4; --border:#27332b; --border-strong:#3a4a3f; --ink:#35b57f; --ink-text:#062015; --primary:#35b57f; --primary-hover:#45c48d; --primary-text:#062015; --accent-text:#4cc38a; --warn:#e0aa4e; --warn-bg:#38300f; --danger:#f0937f; --danger-bg:#3d231c; --ok:#4cc38a; --grey-text:#b3c2b6; --grey-bg:#27332b; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
-html[data-theme="dark"][data-mode="light"] { color-scheme: light; --bg:#f5f1e8; --card:#fffdf7; --text:#262019; --muted:#71634f; --border:#e7dcc8; --border-strong:#cbb894; --ink:#8a5a14; --ink-text:#fff; --primary:#8a5a14; --primary-hover:#744b10; --primary-text:#fff; --accent-text:#8a5a14; --warn:#8a5a00; --warn-bg:#f7ecd4; --danger:#b3261e; --danger-bg:#fbe9e7; --ok:#3f6b4f; --grey-text:#6b6050; --grey-bg:#eee5d3; --radius:14px; --shadow:0 1px 3px rgba(38,32,25,.07); }
-html[data-theme="dark"][data-mode="dark"] { color-scheme: dark; --bg:#17181c; --card:#212329; --text:#ece9e2; --muted:#9b978c; --border:#33363f; --border-strong:#454a56; --ink:#e0a458; --ink-text:#1c1608; --primary:#e0a458; --primary-hover:#eda964; --primary-text:#1c1608; --accent-text:#e0a458; --warn:#e0a458; --warn-bg:#3d2f1a; --danger:#e88a72; --danger-bg:#3d231c; --ok:#8fc7a5; --grey-text:#b8b4a8; --grey-bg:#33363f; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
 html[data-theme="warm"][data-mode="light"] { color-scheme: light; --bg:#fdf6ec; --card:#fffdf8; --text:#2b2118; --muted:#77644f; --border:#f0e2cf; --border-strong:#e0c9a8; --ink:#c74524; --ink-text:#fff; --primary:#c74524; --primary-hover:#b03a1f; --primary-text:#fff; --accent-text:#c74524; --warn:#8a5a00; --warn-bg:#fdeed3; --danger:#b3261e; --danger-bg:#fbe7e0; --ok:#3f7a3a; --grey-text:#6f6252; --grey-bg:#f3e9da; --radius:14px; --shadow:0 1px 3px rgba(43,33,24,.07); }
 html[data-theme="warm"][data-mode="dark"] { color-scheme: dark; --bg:#1d140e; --card:#2a1d13; --text:#f3e7d8; --muted:#c0a98d; --border:#43301f; --border-strong:#5f452c; --ink:#f08a5d; --ink-text:#2a1408; --primary:#f08a5d; --primary-hover:#f59d76; --primary-text:#2a1408; --accent-text:#f5a37e; --warn:#e8b45a; --warn-bg:#3d2c12; --danger:#f0937f; --danger-bg:#40221a; --ok:#9ccb8f; --grey-text:#cbb59c; --grey-bg:#43301f; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.35); }
 html[data-theme="mono"][data-mode="light"] { color-scheme: light; --bg:#f7f7f7; --card:#fff; --text:#111; --muted:#666; --border:#e5e5e5; --border-strong:#bbb; --ink:#111; --ink-text:#fff; --primary:#111; --primary-hover:#333; --primary-text:#fff; --accent-text:#111; --warn:#7a4d00; --warn-bg:#f5ecd7; --danger:#b00020; --danger-bg:#fbe9e9; --ok:#111; --grey-text:#555; --grey-bg:#eee; --radius:14px; --shadow:0 1px 3px rgba(0,0,0,.06); }
