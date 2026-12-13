@@ -85,8 +85,12 @@ label.check {
   min-height: 44px; padding: 8px 0; cursor: pointer;
 }
 label.check input {
-  width: 20px; height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--primary);
+  /* 别吃 label input 的文本框样式（边框/内边距），否则勾选框外多一个框 */
+  width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0;
+  border: 0; background: transparent; box-shadow: none;
+  flex-shrink: 0; accent-color: var(--primary);
 }
+label.check input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; box-shadow: none; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
 button, .btn, label.check, .tabs button { touch-action: manipulation; }
@@ -337,7 +341,7 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   color: var(--muted); font-size: 15px; cursor: pointer; white-space: nowrap;
   transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out;
 }
-.type-switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); flex-shrink: 0; }
+.type-switch input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; accent-color: var(--primary); flex-shrink: 0; }
 .type-switch label:has(input:checked) {
   background: var(--ink); border-color: var(--ink); color: var(--ink-text); font-weight: 600;
 }
