@@ -754,3 +754,6 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 .summary-side { padding-top: 32px; }
 .summary-side .summary-next { height: 49px; }
 @media (max-width: 860px) { .summary-side { padding-top: 0; } }
+
+/* 一年约/最近到期框用胶囊圆弧 */
+.summary-yearly, .summary-side .summary-next { border-radius: 999px; padding-left: 20px; padding-right: 20px; }
