@@ -3,7 +3,7 @@
   "devDependencies": {
     "wrangler": "^4.0.0"
   },
-  "name": "subscription-manager",
+  "name": "billory",
   "private": true,
   "scripts": {
     "deploy": "wrangler deploy",

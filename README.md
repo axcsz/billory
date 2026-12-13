@@ -1,11 +1,13 @@
-# 订阅管家（Cloudflare 版）
+# Billory · 订阅账本
 
-[![CI](https://github.com/axcsz/subscription-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/axcsz/subscription-manager/actions/workflows/ci.yml)
-[![Deploy](https://github.com/axcsz/subscription-manager/actions/workflows/deploy.yml/badge.svg)](https://github.com/axcsz/subscription-manager/actions/workflows/deploy.yml)
-[![License: MIT](https://img.shields.io/github/license/axcsz/subscription-manager)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager/stargazers)
-[![Last commit](https://img.shields.io/github/last-commit/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager/commits/main)
-[![Language](https://img.shields.io/github/languages/top/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager)
+**Your Personal Subscription Ledger** — 把周期性支出、订阅费用和一次性购买统一记在一本账上。
+
+[![CI](https://github.com/axcsz/billory/actions/workflows/ci.yml/badge.svg)](https://github.com/axcsz/billory/actions/workflows/ci.yml)
+[![Deploy](https://github.com/axcsz/billory/actions/workflows/deploy.yml/badge.svg)](https://github.com/axcsz/billory/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/github/license/axcsz/billory)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/axcsz/billory)](https://github.com/axcsz/billory/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/axcsz/billory)](https://github.com/axcsz/billory/commits/main)
+[![Language](https://img.shields.io/github/languages/top/axcsz/billory)](https://github.com/axcsz/billory)
 
 记自己 app / 软件会员订阅的小工具。录入订阅和到期时间，快到期时发消息提醒你续费，或者提醒你关掉自动续费。
 

@@ -1,4 +1,4 @@
-// 订阅管家：Cloudflare Workers + D1
+// Billory（订阅账本）：Cloudflare Workers + D1
 // 管理自己 app/软件会员订阅，到期前通过推送渠道提醒续费/关自动续费。
 
 const SCHEMA = [
@@ -876,7 +876,7 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/settings/test-notify" && method === "POST") {
     const config = await getNotifyConfig(env);
-    const result = await sendNotification(config, "订阅管家测试提醒", "如果你收到这条消息，说明到期提醒已经配置好了。");
+    const result = await sendNotification(config, "Billory 测试提醒", "如果你收到这条消息，说明到期提醒已经配置好了。");
     return result.ok ? json({ ok: true, message: "测试提醒已发送" }) : fail(result.error, 502);
   }
 

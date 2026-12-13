@@ -293,7 +293,7 @@ function showAuth() {
   $("authTitle").textContent = initialized ? "登录" : "第一次使用，设置密码";
   $("authHint").textContent = initialized
     ? "输入你设置的密码。"
-    : "给这个订阅管家设置一个登录密码，以后打开都要输它。";
+    : "给 Billory 设置一个登录密码，以后打开都要输它。";
   $("authSubmit").textContent = initialized ? "登录" : "设置密码并进入";
   $("authPassword").autocomplete = initialized ? "current-password" : "new-password";
   // 首次设密码要输两遍确认：输错一位就锁死自己，只能去数据库删密码重设
