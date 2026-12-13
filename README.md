@@ -1,4 +1,4 @@
-# Billory · 订阅账本
+# Billory · 订阅助手
 
 **Your Personal Subscription Ledger** — 把周期性支出、订阅费用和一次性购买统一记在一本账上。
 
