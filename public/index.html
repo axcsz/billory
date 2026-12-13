@@ -180,24 +180,29 @@
         </select>
       </label>
       <label data-channel-field="serverchan">Server酱 SendKey
-        <input id="sSendkey" name="sendkey" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <input type="password" id="sSendkey" name="sendkey" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <button class="btn ghost toggle-secret" type="button" data-toggle="sSendkey" aria-pressed="false">显示</button>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="sendkey" hidden>清除已保存的 SendKey</button>
       </label>
       <label data-channel-field="pushplus">PushPlus Token
-        <input id="sToken" name="token" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <input type="password" id="sToken" name="token" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <button class="btn ghost toggle-secret" type="button" data-toggle="sToken" aria-pressed="false">显示</button>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="token" hidden>清除已保存的 Token</button>
       </label>
       <label data-channel-field="wecom">企业微信机器人 Webhook 地址
-        <input id="sWecomWebhook" name="wecom_webhook" type="url" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <input type="password" id="sWecomWebhook" name="wecom_webhook" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <button class="btn ghost toggle-secret" type="button" data-toggle="sWecomWebhook" aria-pressed="false">显示</button>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="wecom_webhook" hidden>清除已保存的企业微信地址</button>
       </label>
       <label data-channel-field="webhook">通用 Webhook 地址
-        <input id="sWebhook" name="webhook" type="url" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <input type="password" id="sWebhook" name="webhook" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <button class="btn ghost toggle-secret" type="button" data-toggle="sWebhook" aria-pressed="false">显示</button>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="webhook" hidden>清除已保存的 Webhook 地址</button>
       </label>
       <div class="grid2" data-channel-field="telegram">
         <label>Bot Token
-          <input id="sBotToken" name="bot_token" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <input type="password" id="sBotToken" name="bot_token" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <button class="btn ghost toggle-secret" type="button" data-toggle="sBotToken" aria-pressed="false">显示</button>
           <button class="btn ghost danger-text clear-secret" type="button" data-clear="bot_token" hidden>清除已保存的 Bot Token</button>
         </label>
         <label>Chat ID

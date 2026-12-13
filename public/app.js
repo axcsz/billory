@@ -714,7 +714,12 @@ $("settingsBtn").addEventListener("click", async () => {
   $("sChannel").value = savedChannel;
   for (const id of [...Object.keys(SECRET_FIELDS), "sCurrentPassword", "sNewPassword"]) {
     $(id).value = "";
+    if (id !== "sChatId") $(id).type = "password";
   }
+  document.querySelectorAll("[data-toggle]").forEach((btn) => {
+    btn.textContent = "显示";
+    btn.setAttribute("aria-pressed", "false");
+  });
   refreshSecretHints(data.notify);
   $("settingsNotice").hidden = true;
   syncChannelFields();
@@ -722,6 +727,18 @@ $("settingsBtn").addEventListener("click", async () => {
 });
 
 $("settingsClose").addEventListener("click", () => $("settingsDialog").close());
+
+// 通知密钥默认打码，点「显示」才临时看明文核对粘贴内容。
+document.querySelectorAll("[data-toggle]").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    const input = $(btn.dataset.toggle);
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    btn.textContent = show ? "隐藏" : "显示";
+    btn.setAttribute("aria-pressed", String(show));
+  });
+});
 
 // 清除已保存的密钥/地址：传 null 表示删除（留空只是不修改）。渠道保持已保存的那个，不顺带改设置。
 document.querySelectorAll("[data-clear]").forEach((btn) => {

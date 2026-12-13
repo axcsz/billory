@@ -883,3 +883,12 @@ test("10 Telegram ok:false 判失败并释放占位，修好后可重试", async
     assert.equal((await runReminders(env)).sent, 0);
   } finally { restore(); }
 });
+
+test("通知密钥输入框默认打码（type=password）", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  for (const id of ["sSendkey", "sToken", "sWecomWebhook", "sWebhook", "sBotToken"]) {
+    assert.match(html, new RegExp(`<input type="password" id="${id}"`), id);
+    assert.match(html, new RegExp(`data-toggle="${id}"`), id);
+  }
+});

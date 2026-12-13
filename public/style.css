@@ -108,7 +108,7 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 .btn.ghost { background: transparent; }
 .btn.danger-text { color: var(--danger); }
 .btn.block { width: 100%; margin-top: 8px; }
-.btn.clear-secret { margin-top: 6px; padding: 6px 12px; font-size: 13.5px; }
+.btn.clear-secret, .btn.toggle-secret { margin-top: 6px; padding: 6px 12px; font-size: 13.5px; }
 .btn:disabled { opacity: .55; cursor: default; transform: none; }
 @media (hover: hover) {
   .btn:hover { border-color: var(--text); }
