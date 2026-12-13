@@ -1,0 +1,17 @@
+# 依赖与 Actions 钉版靠它提醒更新，不悄悄过期。fork 后不想收更新 PR 可删本文件。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]

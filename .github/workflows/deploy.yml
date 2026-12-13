@@ -4,6 +4,11 @@ name: Deploy to Cloudflare
 on:
   push:
     branches: [main]
+    # 只改文档不重新部署生产（手动 Run workflow 不受影响）
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - ".github/dependabot.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,11 +21,14 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Cloudflare 密钥只给真正需要的步骤（检查/建数据库/部署），不放在任务级环境变量里：
     # 否则 npm ci 装依赖时，依赖包的安装脚本也能读到 Token。
     steps:
       - name: 拉取代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 安装 Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -42,8 +50,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       # 部署前先跑测试（不用密钥）：改坏提醒逻辑的代码不能直接上线
-      - name: 运行测试
-        run: npm test
+      - name: 语法检查 + 运行测试
+        run: npm run check
 
       - name: 用 CF API 创建/找到 D1 数据库
         env:
@@ -65,4 +73,42 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy
+        run: |
+          set -o pipefail
+          npx --no-install wrangler deploy 2>&1 | tee /tmp/deploy.log
+
+      # 可选：通知密钥加密。GitHub Secrets 里配了 NOTIFY_ENCRYPTION_KEY 才写入 Worker，
+      # 没配就跳过（密钥明文存 D1）。配了之后不要删这个 Secret，删了已加密的配置读不出来。
+      - name: 写入通知密钥加密钥匙（可选）
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NOTIFY_ENCRYPTION_KEY: ${{ secrets.NOTIFY_ENCRYPTION_KEY }}
+        run: |
+          if [ -n "$NOTIFY_ENCRYPTION_KEY" ]; then
+            printf '%s' "$NOTIFY_ENCRYPTION_KEY" | npx --no-install wrangler secret put NOTIFY_ENCRYPTION_KEY
+          else
+            echo "未配置 NOTIFY_ENCRYPTION_KEY，跳过（通知密钥明文存储）"
+          fi
+
+      # 部署后冒烟：上传成功不等于能跑，接口不通就让这次部署红掉，别绿灯上线坏版本
+      - name: 部署后冒烟验证
+        env:
+          CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}
+        run: |
+          if [ -n "$CUSTOM_DOMAIN" ]; then
+            DOMAIN=$(printf '%s' "$CUSTOM_DOMAIN" | sed -E 's#^https?://##; s#/.*$##')
+            URL="https://$DOMAIN/api/status"
+          else
+            URL=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1)/api/status
+          fi
+          echo "冒烟检查 $URL"
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 15 "$URL" | grep -q '"initialized"'; then
+              echo "冒烟通过"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::部署后冒烟失败：$URL 没返回预期内容，请看 Cloudflare 控制台 Workers Logs，或用 npx wrangler rollback 回滚"
+          exit 1

@@ -1,6 +1,6 @@
 name = "subscription-manager"
 main = "src/index.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-12-01"
 workers_dev = true
 
 [assets]
@@ -20,3 +20,10 @@ crons = ["*/5 * * * *"]
 
 [vars]
 TIMEZONE = "Asia/Shanghai"
+
+# Workers Logs：提醒没发/API 报错时在 Cloudflare 控制台能查到原因（个人低流量全采样）
+[observability]
+enabled = true
+
+[observability.logs]
+head_sampling_rate = 1

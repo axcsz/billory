@@ -1,27 +1,37 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: 拉取代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 安装 Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          cache: npm
 
       - name: 安装依赖
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: 运行测试
-        run: npm test
+      - name: 语法检查 + 运行测试
+        run: npm run check
+
+      # wrangler 配置/打包错误在 PR 阶段就暴露，别等合并部署才红
+      - name: 验证 Worker 打包
+        run: npx --no-install wrangler deploy --dry-run

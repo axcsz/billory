@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
 export function normalizeCustomDomain(raw) {
   let domain = String(raw || "").trim().toLowerCase();
   if (!domain) return "";
-  domain = domain.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  domain = domain.replace(/^https?:\/\//, "").replace(/\/$/, "").replace(/\.$/, "");
+  if (domain.includes("/")) {
+    throw new Error(`CUSTOM_DOMAIN「${raw}」带了路径，请只填域名本身，如 sub.example.com。`);
+  }
   // 只接受普通域名（子域名或裸域名），不接受通配符、IP、带端口或路径的写法。
   if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)) {
     throw new Error(`CUSTOM_DOMAIN「${raw}」不是合法域名，请只填域名本身，如 sub.example.com（不要带 https:// 和路径）。`);
