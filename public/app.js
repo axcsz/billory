@@ -129,7 +129,7 @@ function render() {
   const expiredCount = active.filter((s) => s.days_left < 0).length;
   $("statSoon").textContent = soonCount;
   const next = active.filter((s) => s.days_left >= 0).sort((x, y) => x.days_left - y.days_left)[0];
-  $("subtitle").textContent = "订阅账本";
+  $("subtitle").textContent = "订阅助手";
   $("statExpired").textContent = expiredCount;
   const nextEl = $("statNext");
   nextEl.hidden = !next && !expiredCount;
