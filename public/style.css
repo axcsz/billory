@@ -551,3 +551,7 @@ dialog { width: min(600px, calc(100vw - 32px)); }
   .item { padding: 14px 14px; }
   .cat-name { width: 52px; }
 }
+/* 更多菜单不能被卡片裁掉: 卡片放开溢出, 底部进度条自己收圆角 */
+.item { overflow: visible; }
+.item:has(.more-menu:not([hidden])) { z-index: 30; }
+.progress-row { border-radius: 0 0 var(--radius) var(--radius); overflow: hidden; }
