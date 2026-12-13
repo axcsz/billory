@@ -186,7 +186,7 @@ function render() {
         if (sub.start_date && sub.start_date > endStr) continue;
         sum += sub.monthly_cost;
       }
-      months.push({ label: `${d.getMonth() + 1}月`, value: sum });
+      months.push({ label: `${d.getMonth() + 1}月`, value: i === 0 ? primaryMonthly : sum });
     }
     const tMax = Math.max(...months.map((m) => m.value), 1) * 1.15;
     const pts = months.map((m, i) => [padL + (plotW / 5) * i, padT + plotH - (m.value / tMax) * plotH]);
