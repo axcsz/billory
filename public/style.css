@@ -745,3 +745,12 @@ dialog { width: min(600px, calc(100vw - 32px)); }
 }
 .summary-side .summary-next { margin-top: 12px; min-height: 49px; box-sizing: border-box; }
 @media (max-width: 860px) { .summary-side { padding-top: 0; } }
+
+/* 精确对齐: 左右列同行高网格 */
+.summary-hero { display: grid; grid-template-rows: 20px 42px 49px; gap: 12px; align-content: start; }
+.summary-hero .stat-label { line-height: 20px; }
+.hero-num { line-height: 42px; }
+.summary-yearly { margin-top: 0; height: 49px; }
+.summary-side { padding-top: 32px; }
+.summary-side .summary-next { height: 49px; }
+@media (max-width: 860px) { .summary-side { padding-top: 0; } }
