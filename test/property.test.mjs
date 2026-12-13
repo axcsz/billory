@@ -836,3 +836,18 @@ test("属性·前端 logic 与后端 addMonths/币种恒一致", async () => {
     assert.equal(logic.normalizeCurrency(currency), normalizeCurrency(currency), currency);
   }
 });
+
+test("属性·启用加密后明文配置读到即自动加密，内容不变", async () => {
+  const { env, cookie } = await setupEnv();
+  await call(env, "/api/settings", {
+    method: "POST", cookie,
+    body: { channel: "telegram", bot_token: "123456:PLAIN-TOKEN", chat_id: "-1001", notify_time: "10:00" },
+  });
+  let raw = env.DB.db.prepare("SELECT value FROM settings WHERE key = 'notify_config'").get().value;
+  assert.ok(raw.includes("PLAIN-TOKEN")); // 没钥匙时明文
+  env.NOTIFY_ENCRYPTION_KEY = "auto-generated-key";
+  const got = await call(env, "/api/settings", { cookie });
+  assert.equal(got.data.notify.has_bot_token, true);
+  raw = env.DB.db.prepare("SELECT value FROM settings WHERE key = 'notify_config'").get().value;
+  assert.ok(raw.startsWith("enc:v1:") && !raw.includes("PLAIN-TOKEN"));
+});

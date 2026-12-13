@@ -77,18 +77,24 @@ jobs:
           set -o pipefail
           npx --no-install wrangler deploy 2>&1 | tee /tmp/deploy.log
 
-      # 可选：通知密钥加密。GitHub Secrets 里配了 NOTIFY_ENCRYPTION_KEY 才写入 Worker，
-      # 没配就跳过（密钥明文存 D1）。配了之后不要删这个 Secret，删了已加密的配置读不出来。
-      - name: 写入通知密钥加密钥匙（可选）
+      # 通知密钥加密钥匙：优先用 GitHub Secrets 里自备的 NOTIFY_ENCRYPTION_KEY；
+      # 没自备且 Worker 上还没有，就在流水线里随机生成一把直接写入 Worker，
+      # 全程不经过任何人手里。已有钥匙绝不覆盖（覆盖了已加密的配置就读不出来）。
+      - name: 写入通知密钥加密钥匙
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NOTIFY_ENCRYPTION_KEY: ${{ secrets.NOTIFY_ENCRYPTION_KEY }}
         run: |
-          if [ -n "$NOTIFY_ENCRYPTION_KEY" ]; then
+          # Worker 上已有钥匙就绝不覆盖：换钥匙会让已加密的提醒配置读不出来
+          if npx --no-install wrangler secret list --format json | grep -q '"NOTIFY_ENCRYPTION_KEY"'; then
+            echo "Worker 上已有加密钥匙，保持不变"
+          elif [ -n "$NOTIFY_ENCRYPTION_KEY" ]; then
             printf '%s' "$NOTIFY_ENCRYPTION_KEY" | npx --no-install wrangler secret put NOTIFY_ENCRYPTION_KEY
+            echo "已写入自备的加密钥匙"
           else
-            echo "未配置 NOTIFY_ENCRYPTION_KEY，跳过（通知密钥明文存储）"
+            openssl rand -base64 32 | tr -d '\n' | npx --no-install wrangler secret put NOTIFY_ENCRYPTION_KEY
+            echo "已自动生成并写入加密钥匙（提醒配置将在下次读取时自动加密）"
           fi
 
       # 部署后冒烟：上传成功不等于能跑，接口不通就让这次部署红掉，别绿灯上线坏版本

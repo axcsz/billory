@@ -701,6 +701,12 @@ async function getNotifyConfig(env) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new Error("提醒配置数据损坏，无法读取。为防覆盖原有密钥已拒绝操作，请检查数据库或重新保存提醒设置。");
   }
+  // 配了加密钥匙但库里还是明文（刚启用加密）：读到就顺手加密写回，不用等用户再保存一次
+  if (!raw.startsWith(NOTIFY_ENC_PREFIX) && env.NOTIFY_ENCRYPTION_KEY) {
+    const encoded = await encodeNotifyConfig(env, config);
+    if (await setSettingCAS(env, "notify_config", raw, encoded)) return { config, raw: encoded };
+    return getNotifyConfig(env);
+  }
   // 老数据迁移：企业微信和通用 Webhook 以前共用 webhook 字段，现分开存。
   // 按地址域名判断归属（企业微信机器人是 qyapi.weixin.qq.com），不丢用户已存的地址。
   // 写回用 CAS：期间用户刚保存了新配置就放弃迁移写回，不冲掉新保存。
