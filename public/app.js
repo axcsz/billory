@@ -128,6 +128,14 @@ function render() {
   const soonCount = active.filter((s) => s.days_left >= 0 && s.days_left <= 7).length;
   const expiredCount = active.filter((s) => s.days_left < 0).length;
   $("statSoon").textContent = soonCount;
+  // 副标题: 日期 + 最近到期的一条, 打开就知道先看哪
+  const next = active.filter((s) => s.days_left >= 0).sort((x, y) => x.days_left - y.days_left)[0];
+  const [, m, d] = (today || "").split("-");
+  $("subtitle").textContent = expiredCount
+    ? `${Number(m)}月${Number(d)}日 · 有 ${expiredCount} 条已过期，先处理`
+    : next
+      ? `${Number(m)}月${Number(d)}日 · 最近到期：${next.name}，${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}`
+      : "自己的会员订阅，到期不忘续";
   $("statExpired").textContent = expiredCount;
   $("statSoon").closest(".stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".stat").classList.toggle("zero", expiredCount === 0);

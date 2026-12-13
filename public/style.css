@@ -348,3 +348,33 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .price-row select, .price-row input { margin-top: 0; }
 .price-row select { flex: 0 0 122px; width: 122px; }
 .price-row input { flex: 1; min-width: 0; }
+
+/* ---- 精修账本风 (2026-12-13): 衬线数字/标题点题, 虚线分隔像账页, 其余克制 ---- */
+h1, .stat-num, dialog h2 { font-family: Georgia, "Songti SC", "STSong", "SimSun", serif; }
+h1 { font-weight: 700; }
+h1 svg { color: var(--primary); }
+.subtitle { letter-spacing: .01em; }
+.topbar { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+.summary { border-top: 3px double var(--text); border-bottom: 1px solid var(--border-strong); padding: 16px 2px 12px; }
+.stat-label { letter-spacing: .08em; }
+.summary .stat:first-child .stat-num { font-size: 32px; }
+.summary-note { margin-top: 10px; }
+.toolbar input { border-radius: 999px; padding-left: 18px; }
+#addBtn { border-radius: 999px; padding-left: 20px; padding-right: 20px; box-shadow: 0 6px 16px -8px rgba(23,20,16,.5); }
+.tabs button { min-height: 40px; padding: 7px 15px; }
+.item { border-radius: 16px; padding: 16px 18px 13px; box-shadow: 0 1px 2px rgba(33,29,24,.04), 0 8px 20px -16px rgba(33,29,24,.35); }
+.item-name { font-size: 17px; }
+.avatar { width: 48px; height: 48px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(23,20,16,.05); }
+.item-meta { font-size: 13px; }
+.progress { height: 5px; }
+.item-actions { border-top: 1px dashed var(--border-strong); margin-top: 13px; padding-top: 12px; }
+.item-actions .btn { border-radius: 999px; }
+.empty { border: 1.5px dashed var(--border-strong); border-radius: 16px; padding: 52px 20px; background: color-mix(in srgb, var(--card) 55%, transparent); }
+dialog { border-radius: 18px; }
+dialog::backdrop { background: rgba(23,20,16,.48); backdrop-filter: blur(2px); }
+.card.auth { border-radius: 18px; padding: 28px 26px; }
+@media (max-width: 560px) {
+  .summary .stat:first-child .stat-num { font-size: 23px; }
+  .item { padding: 15px 15px 12px; }
+  .tabs button { min-height: 44px; }
+}
