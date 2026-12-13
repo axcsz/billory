@@ -1,5 +1,11 @@
 # 订阅管家（Cloudflare 版）
 
+[![Deploy](https://github.com/axcsz/subscription-manager/actions/workflows/deploy.yml/badge.svg)](https://github.com/axcsz/subscription-manager/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/github/license/axcsz/subscription-manager)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager/commits/main)
+[![Language](https://img.shields.io/github/languages/top/axcsz/subscription-manager)](https://github.com/axcsz/subscription-manager)
+
 记自己 app / 软件会员订阅的小工具。录入订阅和到期时间，快到期时发消息提醒你续费，或者提醒你关掉自动续费。
 
 跑在 Cloudflare 上（Workers + D1），个人用基本免费。每个人部署到自己的 Cloudflare 账号，数据只在自己账号里。
