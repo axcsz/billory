@@ -437,17 +437,9 @@ html[data-theme="warm"] .item-price, html[data-theme="warm"] .stat-num { color: 
 html[data-theme="warm"] .cat-bar { height: 8px; } html[data-theme="warm"] .cat-bar span { background: #e85d3d; }
 html[data-theme="warm"] .progress { height: 8px; } html[data-theme="warm"] .progress span { background: linear-gradient(90deg,#f2a03d,#e85d3d); }
 
-/* 极简黑白: 无卡片, 纯列表排版 */
-html[data-theme="mono"] { color-scheme: light; --bg:#fff; --card:#fff; --text:#111; --muted:#666; --border:#e5e5e5; --border-strong:#bbb; --ink:#111; --ink-text:#fff; --primary:#111; --primary-hover:#333; --primary-text:#fff; --accent-text:#111; --warn:#7a4d00; --warn-bg:#f5ecd7; --danger:#b00020; --danger-bg:#fbe9e9; --ok:#111; --grey-text:#555; --grey-bg:#eee; --radius:0; --shadow:none; }
-html[data-theme="mono"] h1 { font-size: 34px; letter-spacing: -.03em; }
-html[data-theme="mono"] .summary { border-top: 2px solid #111; }
-html[data-theme="mono"] .item { border: none; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: 18px 2px; }
-html[data-theme="mono"] .list { gap: 0; }
-html[data-theme="mono"] .item-actions { border-top: none; }
-html[data-theme="mono"] .btn { border-radius: 999px; }
-html[data-theme="mono"] .avatar { border-radius: 50%; }
+/* 极简黑白: 只换黑白色板, 排版与其它主题一致 (xiaobai 2026-12-13 定) */
+html[data-theme="mono"] { color-scheme: light; --bg:#f7f7f7; --card:#fff; --text:#111; --muted:#666; --border:#e5e5e5; --border-strong:#bbb; --ink:#111; --ink-text:#fff; --primary:#111; --primary-hover:#333; --primary-text:#fff; --accent-text:#111; --warn:#7a4d00; --warn-bg:#f5ecd7; --danger:#b00020; --danger-bg:#fbe9e9; --ok:#111; --grey-text:#555; --grey-bg:#eee; --radius:14px; --shadow:0 1px 2px rgba(0,0,0,.05); }
 html[data-theme="mono"] .cat-bar span, html[data-theme="mono"] .progress span { background: #111; }
-@media (min-width: 1024px) { html[data-theme="mono"] .list { grid-template-columns: 1fr; } }
 
 /* 紧凑列表: 密排, 一屏看更多 */
 html[data-theme="compact"] { color-scheme: light; --bg:#f4f5f7; --card:#fff; --text:#1a1d24; --muted:#5f6875; --border:#e2e5ea; --border-strong:#c3c9d4; --ink:#3457d5; --ink-text:#fff; --primary:#3457d5; --primary-hover:#2a48b3; --primary-text:#fff; --accent-text:#3457d5; --warn:#8a5a00; --warn-bg:#fdf0d5; --danger:#c62828; --danger-bg:#fdecea; --ok:#1e7a4d; --grey-text:#5b6472; --grey-bg:#e8ebf0; --radius:12px; --shadow:none; }
