@@ -27,8 +27,10 @@ export function cycleLabel(months) {
   return { 1: "月", 3: "季", 6: "半年", 12: "年", 24: "2年" }[months] || `${months}个月`;
 }
 
-export function addMonths(dateStr, months) {
-  const [y, m, d] = dateStr.split("-").map(Number);
+// anchorDay 是续费锚点日（1–31）：1月31日续到2月28日后下次回3月31日，不漂移
+export function addMonths(dateStr, months, anchorDay = 0) {
+  const [y, m, d0] = dateStr.split("-").map(Number);
+  const d = anchorDay >= 1 && anchorDay <= 31 ? anchorDay : d0;
   const date = new Date(Date.UTC(y, m - 1, 1));
   date.setUTCMonth(date.getUTCMonth() + months);
   const last = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
@@ -61,7 +63,7 @@ export function categorySelection(category, categories) {
 // 到期日是不是手改过的：等于开始日+时长的是自动算的（改时长继续联动），否则锁定不覆盖。
 export function isExpiryManual(sub) {
   if (!sub || sub.type === "buyout" || !sub.expiry_date) return false;
-  return sub.expiry_date !== addMonths(sub.start_date, sub.cycle_months);
+  return sub.expiry_date !== addMonths(sub.start_date, sub.cycle_months, sub.anchor_day || 0);
 }
 
 // 编辑保存只发改过的字段：和打开弹窗时的原记录逐字段比，避免整表覆盖别处的新改动。

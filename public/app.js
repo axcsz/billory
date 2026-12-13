@@ -97,7 +97,7 @@ function avatar(sub) {
   const [bg, fg] = AVATAR_COLORS[hash % AVATAR_COLORS.length];
   const initial = esc([...sub.name][0] || "?");
   const domain = iconDomainFor(sub);
-  const img = `<img class="avatar-img" src="/api/icon?name=${encodeURIComponent(sub.name)}&domain=${encodeURIComponent(domain)}" alt="" width="46" height="46" loading="lazy" decoding="async" onload="this.classList.add('loaded')" onerror="this.remove()">`;
+  const img = `<img class="avatar-img" src="/api/icon?name=${encodeURIComponent(sub.name)}&domain=${encodeURIComponent(domain)}" alt="" width="46" height="46" loading="lazy" decoding="async">`;
   return `<div class="avatar" style="--avatar-bg:${bg};--avatar-fg:${fg}" aria-hidden="true"><span>${initial}</span>${img}</div>`;
 }
 
@@ -105,6 +105,13 @@ function avatar(sub) {
 // 分类列表只在 index.html 的下拉选项里维护一份，这里派生，避免两处改漏一处
 const CATEGORIES = [...$("fCategory").options].map((o) => o.value).filter((v) => v && v !== "__custom__");
 const isBuyout = (s) => s.type === "buyout";
+// 图标加载完淡入、失败移除露出首字头像（load/error 不冒泡，用捕获阶段委托）
+document.addEventListener("load", (e) => {
+  if (e.target.classList?.contains("avatar-img")) e.target.classList.add("loaded");
+}, true);
+document.addEventListener("error", (e) => {
+  if (e.target.classList?.contains("avatar-img")) e.target.remove();
+}, true);
 
 function daysBadge(sub) {
   if (isBuyout(sub)) return `<span class="badge ok">买断</span>`;
@@ -122,7 +129,9 @@ function cycleProgress(sub) {
   return Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
 }
 
-function render() {
+let chartSignature = "";
+function render() { renderStats(); renderList(); }
+function renderStats() {
   const active = subscriptions.filter((s) => s.status === "active" && !isBuyout(s));
   $("statActive").textContent = active.length;
   const soonCount = active.filter((s) => s.days_left >= 0 && s.days_left <= 7).length;
@@ -152,7 +161,12 @@ function render() {
   const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
   const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
   if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
-  $("currencySelect").innerHTML = (allCurrencies.length ? allCurrencies : [primary]).map((code) => `<option value="${code}"${code === selectedCurrency ? " selected" : ""}>${code}</option>`).join("");
+  const currencyOptions = (allCurrencies.length ? allCurrencies : [primary]).join(",");
+  if ($("currencySelect").dataset.options !== currencyOptions) {
+    $("currencySelect").dataset.options = currencyOptions;
+    $("currencySelect").innerHTML = currencyOptions.split(",").map((code) => `<option value="${code}">${code}</option>`).join("");
+  }
+  $("currencySelect").value = selectedCurrency;
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
   $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
@@ -163,11 +177,25 @@ function render() {
     const key = s.category || "未分类";
     catMap.set(key, (catMap.get(key) || 0) + s.monthly_cost);
   }
-  const cats = [...catMap.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8);
-  $("categoryWrap").hidden = cats.length < 2;
-  if (cats.length >= 2) {
+  const allCats = [...catMap.entries()].sort((x, y) => y[1] - x[1]);
+  const cats = allCats.slice(0, 8);
+  const showCharts = active.some((s) => normalizeCurrency(s.currency) === primary && s.monthly_cost);
+  $("categoryWrap").hidden = !showCharts;
+  $("categoryCard").hidden = cats.length < 2;
+  $("trendCard").hidden = !showCharts;
+  $("categoryWrap").classList.toggle("single", cats.length < 2);
+  const primaryLabel = { CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[primary];
+  $("trendSub").textContent = `近 6 个月每月支出（${primaryLabel}，按订阅存续推算）`;
+  $("categorySub").textContent = allCats.length > 8
+    ? `各分类月均支出（${primaryLabel}，只显示前 8 个分类）`
+    : `各分类月均支出（${primaryLabel}）`;
+  // 图表数据没变就不重建 SVG（搜索打字时不闪、不费电）
+  const signature = JSON.stringify([primary, primaryMonthly, cats,
+    active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
+  if (showCharts && signature !== chartSignature) {
+    chartSignature = signature;
     // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算主币种不混币种; 趋势按订阅开始日推算
-    const CAT_COLORS = ["#4c8a6d", "#7a9cc4", "#c49a6c", "#b07a8a", "#8a8fb0", "#6aa39a", "#c47a6c", "#9a8ac4"];
+    const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--chart-${i})`);
     const W = 520, H = 176, padL = 46, padT = 10, plotH = 128, plotW = W - padL - 16;
     const grid = (max) => [0, 1, 2, 3].map((i) => {
       const y = padT + plotH - (plotH / 3) * i;
@@ -177,11 +205,17 @@ function render() {
     const months = [];
     for (let i = 5; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const endStr = new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10);
+      const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      const endStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
       let sum = 0;
       for (const sub of active) {
         if (normalizeCurrency(sub.currency) !== primary || !sub.monthly_cost) continue;
-        if (sub.start_date && sub.start_date > endStr) continue;
+        // 按录入时间判断存续：续费会更新 start_date，按它算历史月份会掉到 0
+        const since = sub.created_at ? new Date(sub.created_at) : null;
+        const sinceStr = since
+          ? `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`
+          : sub.start_date;
+        if (sinceStr && sinceStr > endStr) continue;
         sum += sub.monthly_cost;
       }
       months.push({ label: `${d.getMonth() + 1}月`, value: i === 0 ? primaryMonthly : sum });
@@ -189,18 +223,21 @@ function render() {
     const tMax = Math.max(...months.map((m) => m.value), 1) * 1.15;
     const pts = months.map((m, i) => [padL + (plotW / 5) * i, padT + plotH - (m.value / tMax) * plotH]);
     const line = pts.map((pt) => pt.join(",")).join(" ");
-    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, primary))}/月</title></circle>${months[i].value ? `<text x="${pt[0]}" y="${pt[1] - 9}" text-anchor="middle" class="chart-value">${esc(priceText(months[i].value, primary))}</text>` : ""}<text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
-    const total = cats.reduce((sum, [, val]) => sum + val, 0);
+    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势，本月 ${esc(priceText(primaryMonthly, primary))}">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, primary))}/月</title></circle>${months[i].value ? `<text x="${pt[0]}" y="${pt[1] - 9}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" class="chart-value">${esc(priceText(months[i].value, primary))}</text>` : ""}<text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
+    const total = allCats.reduce((sum, [, val]) => sum + val, 0);
     const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
     const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
     const bars = cats.map(([name, val], i) => {
       const bh = Math.max(3, (val / bMax) * plotH);
       const x = padL + slot * i + (slot - barW) / 2, y = padT + plotH - bh;
-      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="chart-value">${esc(priceText(val, primary))}</text><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(name)}</text></g>`;
+      const shortName = [...name].length > 5 ? [...name].slice(0, 5).join("") + "…" : name;
+      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="chart-value">${esc(priceText(val, primary))}</text><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(shortName)}</text></g>`;
     }).join("");
-    $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出柱状图">${grid(bMax)}${bars}</svg>`;
+    $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出，最高是${esc(cats[0][0])} ${esc(priceText(cats[0][1], primary))}">${grid(bMax)}${bars}</svg>`;
   }
 
+}
+function renderList() {
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
@@ -211,7 +248,8 @@ function render() {
     .sort((a, b) => group(a) - group(b)
       || (group(a) === 1 ? b.start_date.localeCompare(a.start_date) : (a.days_left ?? 0) - (b.days_left ?? 0)))
     .filter((s) => {
-    if (keyword && !s.name.toLowerCase().includes(keyword) && !(s.category || "").toLowerCase().includes(keyword)) return false;
+    if (keyword && ![s.name, s.category, s.notes, s.payment_method]
+      .some((v) => (v || "").toLowerCase().includes(keyword))) return false;
     if (filter === "soon") return !isBuyout(s) && s.status === "active" && s.days_left >= 0 && s.days_left <= 30;
     if (filter === "expired") return !isBuyout(s) && s.status === "active" && s.days_left < 0;
     if (filter === "cancelled") return s.status === "cancelled";
@@ -219,6 +257,7 @@ function render() {
     return true;
   });
 
+  $("searchStatus").textContent = keyword ? `找到 ${list.length} 条订阅` : "";
   $("emptyHint").hidden = list.length > 0;
   if (!list.length) {
     const msg = !subscriptions.length
@@ -253,11 +292,11 @@ function render() {
           ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>买断</small></div>` : ""}
         </div>
         <div class="item-actions">
-          <button class="btn edit-wide" data-action="edit" data-id="${s.id}">编辑</button>
+          <button class="btn edit-wide" data-action="edit" data-id="${Number(s.id)}">编辑</button>
           <span class="more-wrap">
             <button class="btn ghost more-btn" type="button" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.name)} 的更多操作">更多</button>
             <span class="more-menu" role="menu" hidden>
-              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${s.id}">删除</button>
+              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
             </span>
           </span>
         </div>
@@ -286,14 +325,14 @@ function render() {
         </div>
         <div class="item-actions">
           ${s.status === "active"
-            ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${s.id}">续费</button>`
-            : `<button class="btn primary" data-action="resume" data-id="${s.id}">恢复</button>`}
+            ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${Number(s.id)}">续费</button>`
+            : `<button class="btn primary" data-action="resume" data-id="${Number(s.id)}">恢复</button>`}
           <span class="more-wrap">
             <button class="btn ghost more-btn" type="button" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.name)} 的更多操作">更多</button>
             <span class="more-menu" role="menu" hidden>
-              <button type="button" role="menuitem" data-action="edit" data-id="${s.id}">编辑</button>
-              ${s.status === "active" ? `<button type="button" role="menuitem" data-action="cancel" data-id="${s.id}">停订</button>` : ""}
-              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${s.id}">删除</button>
+              <button type="button" role="menuitem" data-action="edit" data-id="${Number(s.id)}">编辑</button>
+              ${s.status === "active" ? `<button type="button" role="menuitem" data-action="cancel" data-id="${Number(s.id)}">停订</button>` : ""}
+              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
             </span>
           </span>
         </div>
@@ -313,22 +352,40 @@ async function loadSubscriptions() {
     const data = await api("/api/subscriptions");
     subscriptions = data.subscriptions;
     today = data.today;
+    $("loadingHint").hidden = true;
     render();
   } catch (err) {
+    $("loadingHint").hidden = true;
+    // 已有列表时保留旧数据只提示，不清掉统计和列表造成自相矛盾
+    if (subscriptions.length) { toast("刷新失败：" + err.message); return; }
     $("list").innerHTML = "";
     $("emptyHint").hidden = false;
     $("emptyHint").innerHTML = `<p>列表没加载出来（${esc(err.message)}），检查网络后再试。</p><button class="btn primary" type="button" data-empty-action="retry">重新加载</button>`;
   }
 }
 
+// 主屏幕 App 挂后台过夜：回到前台且日期变了就重拉，「剩 X 天」不过期
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || $("appSection").hidden) return;
+  const now = new Date();
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  if (today && localToday !== today) loadSubscriptions();
+});
+
 function showApp() {
-  $("loadingHint").hidden = true;
+  $("loadingHint").hidden = subscriptions.length > 0;
   $("authCard").hidden = true;
   $("appSection").hidden = false;
   $("topActions").hidden = false;
 }
 
 function showAuth() {
+  // 会话过期时先关掉所有弹窗，别让设置/编辑框浮在登录页上；密码框清空不留
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  $("authPassword").value = "";
+  $("authPasswordConfirm").value = "";
+  $("sCurrentPassword").value = "";
+  $("sNewPassword").value = "";
   $("loadingHint").hidden = true;
   $("authCard").hidden = false;
   $("appSection").hidden = true;
@@ -369,8 +426,11 @@ async function init() {
   }
 }
 
+let authInFlight = false;
 $("authForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (authInFlight) return;
+  authInFlight = true;
   $("authError").hidden = true;
   if (!initialized && $("authPassword").value !== $("authPasswordConfirm").value) {
     $("authError").textContent = "两次输入的密码不一样，检查一下再提交。";
@@ -385,6 +445,8 @@ $("authForm").addEventListener("submit", async (e) => {
       body: JSON.stringify({ password: $("authPassword").value }),
     });
     initialized = true;
+    $("authPassword").value = "";
+    $("authPasswordConfirm").value = "";
     showApp();
     await loadSubscriptions();
   } catch (err) {
@@ -392,6 +454,7 @@ $("authForm").addEventListener("submit", async (e) => {
     $("authError").hidden = false;
     $("authPassword").focus();
   } finally {
+    authInFlight = false;
     setBusy($("authSubmit"), false);
   }
 });
@@ -418,19 +481,33 @@ function setFilter(next) {
     b.classList.toggle("active", on);
     b.setAttribute("aria-pressed", String(on));
   });
+  document.querySelectorAll("[data-stat-filter]").forEach((b) => {
+    const on = b.dataset.statFilter === next;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
 }
+document.querySelectorAll("[data-stat-filter]").forEach((b) => {
+  b.addEventListener("click", () => { setFilter(b.dataset.statFilter); renderList(); syncUrl(); });
+});
 
-$("searchInput").addEventListener("input", () => { render(); syncUrl(); });
+let searchTimer = null;
+$("searchInput").addEventListener("input", (e) => {
+  if (e.isComposing) return; // 拼音组词中不搜，选完词再搜
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { renderList(); syncUrl(); }, 120);
+});
+$("searchInput").addEventListener("compositionend", () => { renderList(); syncUrl(); });
 $("searchClear").addEventListener("click", () => {
   $("searchInput").value = "";
-  render(); syncUrl();
+  renderList(); syncUrl();
   $("searchInput").focus();
 });
 $("filterTabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-filter]");
   if (!btn) return;
   setFilter(btn.dataset.filter);
-  render(); syncUrl();
+  renderList(); syncUrl();
 });
 $("emptyHint").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-empty-action]");
@@ -438,7 +515,7 @@ $("emptyHint").addEventListener("click", (e) => {
   if (btn.dataset.emptyAction === "retry") loadSubscriptions();
   else if (btn.dataset.emptyAction === "add") openEdit();
   else if (btn.dataset.emptyAction === "clear-search") $("searchClear").click();
-  else { setFilter("all"); render(); syncUrl(); }
+  else { setFilter("all"); renderList(); syncUrl(); }
 });
 
 // ---------- 添加 / 编辑 ----------
@@ -501,6 +578,7 @@ function openEdit(sub = null) {
   fieldError("fPrice", "priceError", "");
   fieldError("fReminder", "reminderError", "");
   fieldError("fExpiry", "expiryError", "");
+  fieldError("fStart", "startError", "");
   // 到期日是按开始日+时长自动算的就继续联动；手改过的才锁定不覆盖
   expiryManual = isExpiryManual(sub);
   fieldError("fIconDomain", "iconDomainError", "");
@@ -538,6 +616,7 @@ function openEdit(sub = null) {
     reminder_days: sub.reminder_days || "", payment_method: sub.payment_method || "",
     auto_renew: !!sub.auto_renew, icon_domain: sub.icon_domain || "",
     notes: sub.notes || "", status: sub.status, currency: normalizeCurrency(sub.currency),
+    updated_at: sub.updated_at,
   } : null;
   $("editDialog").showModal();
   editSnapshot = editFormSnapshot();
@@ -597,8 +676,11 @@ function fieldError(inputId, errorId, msg) {
   return true;
 }
 
+let editInFlight = false;
 $("editForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (editInFlight) return; // 保存中按回车不能重复提交建两条
+  if (!fieldError("fStart", "startError", $("fStart").value ? "" : "开始日不能为空，填上再保存。")) return;
   if (!fieldError("fName", "nameError", $("fName").value.trim() ? "" : "软件名字不能为空，填上再保存。")) return;
   const priceValue = $("fPrice").value.trim();
   if (!fieldError("fPrice", "priceError",
@@ -641,6 +723,8 @@ $("editForm").addEventListener("submit", async (e) => {
     toast("没有改动");
     return;
   }
+  if (id && editOriginal) toSend.expected_updated_at = editOriginal.updated_at;
+  editInFlight = true;
   setBusy($("editSave"), true, "保存中…");
   try {
     const data = await api(id ? `/api/subscriptions/${id}` : "/api/subscriptions", {
@@ -652,7 +736,11 @@ $("editForm").addEventListener("submit", async (e) => {
     toast(id ? "已保存" : "已添加");
     upsertLocal(data.subscription);
   } catch (err) {
-    if (err.message.includes("官网域名")) {
+    if (err.message.includes("刚在别处被改过")) {
+      $("editDialog").close();
+      toast(err.message);
+      await loadSubscriptions();
+    } else if (err.message.includes("官网域名")) {
       fieldError("fIconDomain", "iconDomainError", err.message);
     } else if (err.message.includes("价格")) {
       fieldError("fPrice", "priceError", err.message);
@@ -663,6 +751,7 @@ $("editForm").addEventListener("submit", async (e) => {
       $("editError").hidden = false;
     }
   } finally {
+    editInFlight = false;
     setBusy($("editSave"), false);
   }
 });
@@ -686,7 +775,28 @@ document.addEventListener("click", (e) => {
   }
   if (!e.target.closest(".more-menu")) closeMoreMenus();
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMoreMenus(); });
+document.addEventListener("keydown", (e) => {
+  const openMenu = document.querySelector(".more-menu:not([hidden])");
+  if (!openMenu) return;
+  const moreBtn = openMenu.closest(".more-wrap")?.querySelector("[data-more]");
+  if (e.key === "Escape") { closeMoreMenus(); moreBtn?.focus(); }
+  else if (e.key === "Tab") closeMoreMenus();
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    const items = [...openMenu.querySelectorAll("button")];
+    if (!items.length) return;
+    e.preventDefault();
+    const idx = items.indexOf(document.activeElement);
+    const next = e.key === "ArrowDown"
+      ? items[(idx + 1) % items.length]
+      : items[(idx - 1 + items.length) % items.length];
+    next.focus();
+  }
+});
+
+// 列表重绘后把焦点放回同条目的同类按钮，键盘用户不用从头 Tab
+function restoreActionFocus(id, action) {
+  document.querySelector(`#list button[data-id="${Number(id)}"][data-action="${action}"]`)?.focus();
+}
 
 $("list").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-action]");
@@ -700,28 +810,40 @@ $("list").addEventListener("click", async (e) => {
       openEdit(sub);
     } else if (btn.dataset.action === "renew") {
       const base = sub.days_left < 0 ? today : sub.expiry_date;
-      const next = addMonths(base, sub.cycle_months);
+      const next = addMonths(base, sub.cycle_months, sub.days_left < 0 ? 0 : (sub.anchor_day || 0));
       if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${cycleLabel(sub.cycle_months)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return;
-      const data = await api(`/api/subscriptions/${sub.id}/renew`, { method: "POST", body: "{}" });
+      const data = await api(`/api/subscriptions/${sub.id}/renew`, {
+        method: "POST",
+        body: JSON.stringify({ expected_updated_at: sub.updated_at }),
+      });
       toast(`${sub.name} 已续费，到期日延到 ${shortDate(data.subscription.expiry_date)}`);
       upsertLocal(data.subscription);
+      restoreActionFocus(sub.id, "renew");
     } else if (btn.dataset.action === "cancel" || btn.dataset.action === "resume") {
-      // 只传 status，后端合并现有记录，旧页面不会覆盖别处的新改动
       const data = await api(`/api/subscriptions/${sub.id}`, {
         method: "PUT",
-        body: JSON.stringify({ status: btn.dataset.action === "cancel" ? "cancelled" : "active" }),
+        body: JSON.stringify({
+          status: btn.dataset.action === "cancel" ? "cancelled" : "active",
+          expected_updated_at: sub.updated_at,
+        }),
       });
       toast(btn.dataset.action === "cancel" ? "已标为停订，不再提醒；点「恢复」可撤销" : "已恢复订阅");
       upsertLocal(data.subscription);
+      restoreActionFocus(sub.id, btn.dataset.action === "cancel" ? "resume" : "renew");
     } else if (btn.dataset.action === "delete") {
       if (!(await askConfirm(`确定删除「${sub.name}」吗？删除后不能恢复。`, "删除", true))) return;
-      await api(`/api/subscriptions/${sub.id}`, { method: "DELETE" });
+      await api(`/api/subscriptions/${sub.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ expected_updated_at: sub.updated_at }),
+      });
       toast("已删除");
       subscriptions = subscriptions.filter((s) => s.id !== sub.id);
       render();
+      $("addBtn").focus();
     }
   } catch (err) {
     toast(err.message);
+    if (err.message.includes("刚在别处被改过")) await loadSubscriptions();
   } finally {
     btn.disabled = false;
   }
@@ -745,6 +867,13 @@ function settingsNotice(msg, isError = false) {
 }
 
 async function saveSettings() {
+  const notifyTime = $("sNotifyTime").value;
+  if (notifyTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(notifyTime)) {
+    throw new Error("推送时间格式不对，如 09:00");
+  }
+  if (notifyTime && Number(notifyTime.slice(3)) % 5 !== 0) {
+    throw new Error("推送时间请填整 5 分钟，如 09:00、20:30");
+  }
   await api("/api/settings", {
     method: "POST",
     body: JSON.stringify({
@@ -761,6 +890,7 @@ async function saveSettings() {
   savedChannel = $("sChannel").value;
   const data = await api("/api/settings");
   refreshSecretHints(data.notify);
+  settingsSnapshot = settingsFormSnapshot();
 }
 
 let savedChannel = "none";
@@ -804,10 +934,25 @@ async function openSettings() {
   syncChannelFields();
   markActive();
   $("settingsDialog").showModal();
+  settingsSnapshot = settingsFormSnapshot();
 }
 $("settingsBtn").addEventListener("click", openSettings);
 
-$("settingsClose").addEventListener("click", () => $("settingsDialog").close());
+let settingsSnapshot = "";
+function settingsFormSnapshot() {
+  return ["sChannel", "sNotifyTime", ...Object.keys(SECRET_FIELDS)].map((id) => $(id).value).join("\u0001");
+}
+async function closeSettings() {
+  if (settingsFormSnapshot() !== settingsSnapshot
+      && !(await askConfirm("有没保存的设置修改，确定放弃吗？", "放弃修改", true))) return;
+  $("settingsDialog").close();
+}
+$("settingsClose").addEventListener("click", closeSettings);
+$("settingsDialog").addEventListener("cancel", async (e) => {
+  if (settingsFormSnapshot() === settingsSnapshot) return;
+  e.preventDefault();
+  if (await askConfirm("有没保存的设置修改，确定放弃吗？", "放弃修改", true)) $("settingsDialog").close();
+});
 
 // 通知密钥默认打码，点「显示」才临时看明文核对粘贴内容。
 document.querySelectorAll("[data-toggle]").forEach((btn) => {
@@ -843,8 +988,11 @@ document.querySelectorAll("[data-clear]").forEach((btn) => {
   });
 });
 
+let settingsInFlight = false;
 $("settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (settingsInFlight) return;
+  settingsInFlight = true;
   setBusy($("settingsSave"), true, "保存中…");
   try {
     await saveSettings();
@@ -853,6 +1001,7 @@ $("settingsForm").addEventListener("submit", async (e) => {
   } catch (err) {
     settingsNotice(err.message, true);
   } finally {
+    settingsInFlight = false;
     setBusy($("settingsSave"), false);
   }
 });
@@ -883,6 +1032,11 @@ $("runRemindersBtn").addEventListener("click", async () => {
   }
 });
 
+for (const id of ["sCurrentPassword", "sNewPassword"]) {
+  $(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); $("changePasswordBtn").click(); }
+  });
+}
 $("changePasswordBtn").addEventListener("click", async () => {
   setBusy($("changePasswordBtn"), true, "修改中…");
   try {
@@ -893,6 +1047,8 @@ $("changePasswordBtn").addEventListener("click", async () => {
         new_password: $("sNewPassword").value,
       }),
     });
+    $("sCurrentPassword").value = "";
+    $("sNewPassword").value = "";
     settingsNotice("密码已修改，其他设备需要重新登录。");
   } catch (err) {
     settingsNotice(err.message, true);
@@ -920,6 +1076,11 @@ $("exportBtn").addEventListener("click", async () => {
 $("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+  if (file.size > 2 * 1024 * 1024) {
+    settingsNotice("导入失败：备份文件太大了（超过 2MB），请确认选的是导出的备份。", true);
+    e.target.value = "";
+    return;
+  }
   try {
     let data;
     try { data = JSON.parse(await file.text()); }
@@ -930,9 +1091,11 @@ $("importFile").addEventListener("change", async (e) => {
       result.skipped ? `跳过无效 ${result.skipped} 条` : "",
       result.over_limit ? `超过 1000 条上限、没导入 ${result.over_limit} 条` : "",
     ].filter(Boolean).join("，");
-    settingsNotice(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}。`
-      + (result.imported ? "如果导入的是旧备份，续费过的订阅可能以旧到期日重复出现，请核对一下列表。" : ""));
     await loadSubscriptions();
+    settingsSnapshot = settingsFormSnapshot();
+    $("settingsDialog").close();
+    toast(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}`
+      + (result.imported ? "。旧备份里续费过的订阅可能重复出现，请核对列表" : ""));
   } catch (err) {
     settingsNotice("导入失败：" + err.message, true);
   }
@@ -961,12 +1124,17 @@ function resolveMode() {
     ? (systemDark.matches ? "dark" : "light") : rootEl.dataset.colorMode;
 }
 function markActive() {
-  document.querySelectorAll(".theme-option").forEach((el) =>
-    el.classList.toggle("active", el.dataset.theme === rootEl.dataset.theme));
-  document.querySelectorAll("#layoutSeg button").forEach((el) =>
-    el.classList.toggle("active", el.dataset.value === rootEl.dataset.layout));
-  document.querySelectorAll("#modeSeg button").forEach((el) =>
-    el.classList.toggle("active", el.dataset.value === rootEl.dataset.colorMode));
+  const sync = (el, on) => { el.classList.toggle("active", on); el.setAttribute("aria-pressed", String(on)); };
+  document.querySelectorAll(".theme-option").forEach((el) => sync(el, el.dataset.theme === rootEl.dataset.theme));
+  document.querySelectorAll("#layoutSeg button").forEach((el) => sync(el, el.dataset.value === rootEl.dataset.layout));
+  document.querySelectorAll("#modeSeg button").forEach((el) => sync(el, el.dataset.value === rootEl.dataset.colorMode));
+  syncThemeColor();
+}
+// 浏览器栏颜色跟当前主题走（读 CSS 变量 --bg），不只跟系统深浅
+function syncThemeColor() {
+  const bg = getComputedStyle(rootEl).getPropertyValue("--bg").trim();
+  if (!bg) return;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = bg; });
 }
 function saveAppearance(key, value) { try { localStorage.setItem(key, value); } catch {} }
 $("themeGrid").innerHTML = THEMES.map(([key, label, bg, fg]) =>
@@ -998,10 +1166,10 @@ $("modeSeg").addEventListener("click", (e) => {
   saveAppearance("sm-color-mode", btn.dataset.value);
   resolveMode(); markActive(); btn.blur();
 });
-systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") resolveMode(); });
+systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") { resolveMode(); syncThemeColor(); } });
 resolveMode();
 markActive();
 $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
 
-$("currencySelect").addEventListener("change", (e) => { selectedCurrency = e.target.value; render(); });
+$("currencySelect").addEventListener("change", (e) => { selectedCurrency = e.target.value; renderStats(); });

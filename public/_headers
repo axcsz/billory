@@ -1,0 +1,20 @@
+# 全站安全头。CSP 只放行本站资源 + 两个内联启动脚本（哈希，改内联脚本要同步更新，
+# test/property.test.mjs 有守卫测试会拦住对不上的情况）。
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-SWeTI9c3AQZOChFmeAi/SW6oSUnpQxdjqy28EPMTdJM=' 'sha256-OUGbBge3Gx84WhWby7dc0cWw8Gh/9d0FHhUR9LefHUU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+
+# 图标/manifest 长缓存；app.js/style.css/index.html 保持默认重新验证，更新后立刻生效
+/icon-192.png
+  Cache-Control: public, max-age=2592000
+/icon-512.png
+  Cache-Control: public, max-age=2592000
+/apple-touch-icon.png
+  Cache-Control: public, max-age=2592000
+/favicon.svg
+  Cache-Control: public, max-age=2592000
+/manifest.webmanifest
+  Cache-Control: public, max-age=86400
