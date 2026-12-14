@@ -255,7 +255,6 @@ label.check input {
 .toolbar { display:flex; gap:10px; margin-bottom:6px; }
 .search-box { position:relative; flex:1; min-width:0; }
 .toolbar input { margin-top:0; padding-right:46px; background:var(--card); }
-@media (min-width:1024px) { .toolbar .search-box { max-width:520px; } .toolbar #addBtn { margin-left:auto; } }
 .search-clear {
   position:absolute; right:2px; top:50%; transform:translateY(-50%);
   width:42px; height:42px; display:inline-flex; align-items:center; justify-content:center;
@@ -578,4 +577,4 @@ label, .field { min-width:0; }
 }
 
 /* 电脑端图表限高: 单卡占满整行时 SVG 不再等比放大到半屏 */
-@media (min-width:861px) { .chart-svg { max-height:240px; } }
+@media (min-width:861px) { .chart-svg { max-height:200px; } }

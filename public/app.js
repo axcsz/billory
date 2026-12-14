@@ -183,9 +183,9 @@ function renderStats() {
   // 趋势图跟随费用卡所选币种；分类图仍按主币种
   const showTrend = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
   $("categoryWrap").hidden = !showCharts && !showTrend;
-  $("categoryCard").hidden = cats.length < 2;
+  $("categoryCard").hidden = cats.length < 1;
   $("trendCard").hidden = !showTrend;
-  $("categoryWrap").classList.toggle("single", cats.length < 2 || !showTrend);
+  $("categoryWrap").classList.toggle("single", cats.length < 1 || !showTrend);
   const currencyLabel = (code) => ({ CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[code]);
   const primaryLabel = currencyLabel(primary);
   $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}）`;
