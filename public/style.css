@@ -638,3 +638,14 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   content:""; display:inline-block; width:6px; height:6px; margin-right:5px;
   border-radius:50%; background:var(--ok); vertical-align:1px;
 }
+
+/* 设置改页面切换: 不再弹窗, 整页显示, 限宽居中 */
+.settings-view { max-width:680px; margin:0 auto; padding-bottom:8px; }
+.settings-head { display:flex; align-items:center; gap:10px; margin:6px 0 2px; }
+.settings-head h2 { margin:0; font-size:20px; }
+.settings-back { margin-left:-12px; font-size:15px; }
+#settingsDialog { background:transparent; }
+#settingsDialog .dialog-actions.sticky {
+  position:sticky; bottom:0; padding:12px 0 calc(12px + env(safe-area-inset-bottom));
+  background:var(--bg);
+}

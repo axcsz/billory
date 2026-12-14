@@ -386,6 +386,7 @@ function showAuth() {
   $("sNewPassword").value = "";
   $("loadingHint").hidden = true;
   $("authCard").hidden = false;
+  $("settingsDialog").hidden = true;
   $("appSection").hidden = true;
   $("topActions").hidden = true;
   $("authTitle").textContent = initialized ? "登录" : "第一次使用，设置密码";
@@ -943,7 +944,10 @@ async function openSettings() {
   $("settingsNotice").hidden = true;
   syncChannelFields();
   markActive();
-  $("settingsDialog").showModal();
+  $("appSection").hidden = true;
+  $("settingsDialog").hidden = false;
+  if (location.hash !== "#settings") history.pushState(null, "", "#settings");
+  window.scrollTo(0, 0);
   settingsSnapshot = settingsFormSnapshot();
 }
 $("settingsBtn").addEventListener("click", openSettings);
@@ -952,16 +956,29 @@ let settingsSnapshot = "";
 function settingsFormSnapshot() {
   return ["sChannel", "sNotifyTime", ...Object.keys(SECRET_FIELDS)].map((id) => $(id).value).join("\u0001");
 }
+function hideSettingsView() {
+  $("settingsDialog").hidden = true;
+  $("appSection").hidden = false;
+  if (location.hash === "#settings") history.pushState(null, "", location.pathname + location.search);
+  window.scrollTo(0, 0);
+}
 async function closeSettings() {
   if (settingsFormSnapshot() !== settingsSnapshot
       && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
-  $("settingsDialog").close();
+  hideSettingsView();
 }
 $("settingsClose").addEventListener("click", closeSettings);
-$("settingsDialog").addEventListener("cancel", async (e) => {
-  if (settingsFormSnapshot() === settingsSnapshot) return;
-  e.preventDefault();
-  if (await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true)) $("settingsDialog").close();
+$("settingsBack").addEventListener("click", closeSettings);
+window.addEventListener("popstate", async () => {
+  if ($("settingsDialog").hidden || location.hash === "#settings") return;
+  if (settingsFormSnapshot() !== settingsSnapshot
+      && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) {
+    history.pushState(null, "", "#settings");
+    return;
+  }
+  $("settingsDialog").hidden = true;
+  $("appSection").hidden = false;
+  window.scrollTo(0, 0);
 });
 
 // 通知密钥默认打码，点「显示」才临时看明文核对粘贴内容。
@@ -986,7 +1003,7 @@ $("settingsForm").addEventListener("submit", async (e) => {
   try {
     await saveSettings();
     toast("设置已保存");
-    $("settingsDialog").close();
+    hideSettingsView();
   } catch (err) {
     settingsNotice(err.message, true);
   } finally {
@@ -1082,7 +1099,7 @@ $("importFile").addEventListener("change", async (e) => {
     ].filter(Boolean).join("，");
     await loadSubscriptions();
     settingsSnapshot = settingsFormSnapshot();
-    $("settingsDialog").close();
+    hideSettingsView();
     toast(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}`
       + (result.imported ? "。旧备份可能有重复，核对一下列表" : ""));
   } catch (err) {
