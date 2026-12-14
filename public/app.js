@@ -1278,7 +1278,7 @@ init().catch((err) => {
 const THEMES = [
   ["fresh", "清爽现代", "#f2f2f7", "#0d7a4c", "#000000", "#ffffff"],
   ["warm", "活泼暖色", "#f7f1e8", "#c74524", "#171008", "#241a10"],
-  ["mono", "极简黑白", "#f2f2f2", "#141414", "#000000", "#1c1c1c"],
+  ["ocean", "海盐蓝", "#eef3f7", "#14608f", "#08141d", "#12222f"],
 ];
 const LAYOUTS = [["comfortable", "舒适卡片"], ["compact", "紧凑列表"]];
 const MODES = [["light", "浅色"], ["dark", "深色"], ["system", "跟随系统"]];

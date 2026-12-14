@@ -1,7 +1,7 @@
 # 全站安全头。CSP 只放行本站资源 + 两个内联启动脚本（哈希，改内联脚本要同步更新，
 # test/property.test.mjs 有守卫测试会拦住对不上的情况）。
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-SWeTI9c3AQZOChFmeAi/SW6oSUnpQxdjqy28EPMTdJM=' 'sha256-OUGbBge3Gx84WhWby7dc0cWw8Gh/9d0FHhUR9LefHUU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-SWeTI9c3AQZOChFmeAi/SW6oSUnpQxdjqy28EPMTdJM=' 'sha256-60ICAdwJ+v7VJWILXUulFIE2R1qIdEveFg+3S7MpFEA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000

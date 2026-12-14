@@ -15,7 +15,7 @@
 window.__bootSubs=fetch("/api/subscriptions").then(async r=>({status:r.status,data:await r.json().catch(()=>({}))})).catch(()=>null)</script>
 <script>try{var d=document.documentElement,t=localStorage.getItem("sm-theme"),l=localStorage.getItem("sm-layout"),m=localStorage.getItem("sm-color-mode");
 if(t==="compact"){t="fresh";if(!l)l="compact"} // 旧版紧凑是主题, 迁移成布局
-if(!["fresh","warm","mono"].includes(t))t="fresh"; // 旧账本/深色高级已删, 迁移到清爽现代
+if(!["fresh","warm","ocean"].includes(t))t="fresh"; // 旧账本/深色高级已删, 迁移到清爽现代
 if(!["comfortable","compact"].includes(l))l="comfortable";
 if(!["light","dark","system"].includes(m))m="system";
 d.dataset.theme=t;d.dataset.layout=l;d.dataset.colorMode=m;
