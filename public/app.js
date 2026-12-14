@@ -133,6 +133,7 @@ function cycleProgress(sub) {
 let chartSignature = "";
 function render() { renderStats(); renderList(); }
 function renderStats() {
+  $("summaryCard").setAttribute("aria-busy", "false");
   const active = subscriptions.filter((s) => s.status === "active" && !isBuyout(s));
   $("statActive").textContent = active.length;
   const soonCount = active.filter((s) => s.days_left >= 0 && s.days_left <= 7).length;
@@ -439,7 +440,7 @@ function showAuth() {
   $("authPasswordConfirm").required = !initialized;
   // 8 位要求只管新设密码；老密码可能是 6 位，登录时不能拦
   $("authPassword").minLength = initialized ? 0 : 8;
-  $("authPassword").placeholder = initialized ? "输入密码" : "至少 8 位";
+  $("authPassword").placeholder = initialized ? "输入密码…" : "至少 8 位…";
 }
 
 async function init() {
@@ -921,6 +922,7 @@ function settingsNotice(msg, isError = false) {
   el.textContent = msg;
   el.className = isError ? "error" : "notice";
   el.hidden = false;
+  el.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 async function saveSettings() {
@@ -955,14 +957,14 @@ async function saveSettings() {
 let savedChannel = "none";
 const SECRET_FIELDS = { sSendkey: "sendkey", sToken: "token", sWecomWebhook: "wecom_webhook", sWebhook: "webhook", sBotToken: "bot_token", sChatId: "chat_id", sBarkKey: "bark_key", sBarkServer: "bark_server" };
 const SECRET_PLACEHOLDERS = {
-  sSendkey: "SCT 开头的一串", sToken: "在 pushplus.plus 复制",
+  sSendkey: "SCT 开头的一串…", sToken: "在 pushplus.plus 复制…",
   sWecomWebhook: "https://qyapi.weixin.qq.com/…", sWebhook: "https://…",
-  sBotToken: "", sChatId: "", sBarkKey: "Bark app 里复制的 Key", sBarkServer: "留空用官方 api.day.app",
+  sBotToken: "", sChatId: "", sBarkKey: "Bark app 里复制的 Key…", sBarkServer: "留空用官方 api.day.app…",
 };
 
 function refreshSecretHints(notify) {
   for (const [id, key] of Object.entries(SECRET_FIELDS)) {
-    $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改" : SECRET_PLACEHOLDERS[id];
+    $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改…" : SECRET_PLACEHOLDERS[id];
   }
 }
 
@@ -1132,6 +1134,7 @@ $("exportBtn").addEventListener("click", async () => {
   a.download = `subscriptions-backup-${today}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
+  settingsNotice("备份已导出。");
 });
 
 $("importFile").addEventListener("change", async (e) => {
