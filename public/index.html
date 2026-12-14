@@ -184,12 +184,16 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
 
       </section>
       <section class="settings-group"><h3>安全</h3>
+      <label>当前密码
+        <input type="password" id="sCurrentPassword" name="current_password" autocomplete="current-password">
+      </label>
       <div class="grid2">
-        <label>当前密码
-          <input type="password" id="sCurrentPassword" name="current_password" autocomplete="current-password">
-        </label>
         <label>新密码
           <input type="password" id="sNewPassword" name="new_password" autocomplete="new-password" minlength="8" placeholder="至少 8 位">
+        </label>
+        <label>确认新密码
+          <input type="password" id="sNewPasswordConfirm" name="new_password_confirm" autocomplete="new-password" minlength="8" placeholder="和上面一样" aria-describedby="confirmPasswordError">
+          <span class="field-error" id="confirmPasswordError" role="alert" hidden></span>
         </label>
       </div>
       <div class="dialog-actions left">

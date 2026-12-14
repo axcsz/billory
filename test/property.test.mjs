@@ -892,3 +892,13 @@ test("属性·添加表单分类下拉在软件名字后、更多信息默认折
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(css.includes("#editDialog .dialog-actions.sticky"), "手机端取消/保存不吸底");
 });
+
+test("属性·改密码要确认新密码，手机端保存不吸底", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes('id="sNewPasswordConfirm"'), "要有确认新密码框");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(app.includes('$("sNewPassword").value !== $("sNewPasswordConfirm").value'), "两次不一致不许改");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {\n    position:static"), "设置保存手机端不吸底");
+});

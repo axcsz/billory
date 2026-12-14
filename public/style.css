@@ -740,9 +740,10 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
 }
 #settingsDialog .dialog-actions.left .file-btn { display:flex; align-items:center; justify-content:center; }
 
-/* 手机端添加/编辑表单: 取消/保存不吸底, 跟着表单滚到底 (xiaobai 定) */
+/* 手机端取消/保存不吸底, 跟着页面滚到底 (xiaobai 定): 添加/编辑表单与设置页一样 */
 @media (max-width:640px) {
-  #editDialog .dialog-actions.sticky {
+  #editDialog .dialog-actions.sticky,
+  #settingsDialog .dialog-actions.sticky {
     position:static; margin:20px 0 0; padding:14px 0 0;
   }
 }

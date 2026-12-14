@@ -416,6 +416,7 @@ function showAuth() {
   $("authPasswordConfirm").value = "";
   $("sCurrentPassword").value = "";
   $("sNewPassword").value = "";
+  $("sNewPasswordConfirm").value = "";
   $("loadingHint").hidden = true;
   $("authCard").hidden = false;
   $("settingsDialog").hidden = true;
@@ -982,7 +983,7 @@ async function openSettings() {
   savedChannel = data.notify.channel || "none";
   $("sChannel").value = savedChannel;
   $("sNotifyTime").value = data.notify.notify_time || "09:00";
-  for (const id of [...Object.keys(SECRET_FIELDS), "sCurrentPassword", "sNewPassword"]) {
+  for (const id of [...Object.keys(SECRET_FIELDS), "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
     $(id).value = "";
     if (id !== "sChatId") $(id).type = "password";
   }
@@ -1089,12 +1090,17 @@ $("runRemindersBtn").addEventListener("click", async () => {
   }
 });
 
-for (const id of ["sCurrentPassword", "sNewPassword"]) {
+for (const id of ["sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
   $(id).addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); $("changePasswordBtn").click(); }
   });
 }
 $("changePasswordBtn").addEventListener("click", async () => {
+  if ($("sNewPassword").value !== $("sNewPasswordConfirm").value) {
+    fieldError("sNewPasswordConfirm", "confirmPasswordError", "两次新密码不一样。");
+    return;
+  }
+  fieldError("sNewPasswordConfirm", "confirmPasswordError", "");
   setBusy($("changePasswordBtn"), true, "修改中…");
   try {
     await api("/api/password", {
@@ -1106,6 +1112,7 @@ $("changePasswordBtn").addEventListener("click", async () => {
     });
     $("sCurrentPassword").value = "";
     $("sNewPassword").value = "";
+    $("sNewPasswordConfirm").value = "";
     settingsNotice("密码已修改，其他设备需要重新登录。");
   } catch (err) {
     settingsNotice(err.message, true);
