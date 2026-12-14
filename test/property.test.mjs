@@ -983,3 +983,10 @@ test("属性·币种汇总手机两列平板电脑三列", async () => {
   assert.ok(css.includes(".currency-summary { margin-top:10px; display:grid; grid-template-columns:repeat(2, 1fr);"));
   assert.ok(css.includes(".currency-summary[data-count=\"2\"]"));
 });
+
+test("属性·样式文件括号配平", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
+});

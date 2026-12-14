@@ -483,13 +483,37 @@ html[data-layout="compact"] .item-actions .btn { min-height:36px; padding:5px 13
   .summary { padding:14px 16px 2px; margin-bottom:10px; }
   .hero-num { font-size:28px; }
   .hero-amount { min-height:44px; }
-  
+  .mini-stats { min-height:56px; }
+  .mini-label { font-size:12px; }
+  .mini-stat strong { font-size:19px; }
+  .summary-yearly, .summary-next { min-height:38px; font-size:13.5px; }
+  .charts-row { gap:12px; margin-bottom:14px; }
+  .chart-card { padding:12px 14px 4px; }
+  .chart-axis, .chart-value { font-size:16px; }
+  .toolbar { gap:8px; }
+  .toolbar input { min-height:44px; }
+  .toolbar #addBtn { padding:8px 15px; }
+  .tabs button { min-height:38px; padding:6px 2px; font-size:13.5px; }
+  .list { gap:10px; }
+  .item { padding:14px 14px 10px; }
+  .item-top { gap:11px; }
+  .avatar { width:40px; height:40px; border-radius:10px; font-size:17px; }
+  .item-name { font-size:15.5px; gap:6px; }
+  .item-meta { font-size:12.5px; }
+  .item-price { font-size:17px; }
+  .item-actions { margin-top:10px; padding-top:9px; }
+  .item-actions .btn { min-height:40px; padding:6px 15px; }
+  .auth { margin:36px auto; padding:26px 22px 22px; }
+}
+
 /* ---- 减少动效 ---- */
 @media (prefers-reduced-motion: reduce) {
   .btn:active { transform:none; }
   .avatar-img, .progress span, .skip-link { transition:none; }
   label input, label select, .field input, .toolbar input, .btn, .tabs button,
-  .item, .theme-option, .seg button, .mini-stat, 
+  .item, .theme-option, .seg button, .mini-stat { transition-duration:.01ms; }
+}
+
 /* ---- 设置弹窗: 分组内嵌列表, 像系统设置 ---- */
 #settingsDialog { background:color-mix(in srgb, var(--bg) 55%, var(--card)); }
 #settingsDialog .settings-group {
