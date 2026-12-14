@@ -808,3 +808,17 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
   #settingsDialog label input, #settingsDialog label select, #settingsDialog .field input { height:44px; min-height:44px; padding-top:8px; padding-bottom:8px; }
   #settingsDialog .btn { min-height:44px; padding-top:8px; padding-bottom:8px; }
 }
+
+/* 全站同档 (xiaobai 定): PC 控件44px / 卡间距12px / 标签字重500, 手机保持默认 */
+@media (min-width:1024px) {
+  label, .field, .type-switch legend, .stat-label, .form-group > h3, .settings-group > h3 { font-weight:500; }
+  label input, label select, .field input, .toolbar input, .toolbar #addBtn,
+  .price-row, .reminder-box, .type-switch label, .reminder-select { height:44px; min-height:44px; }
+  .btn { min-height:44px; padding-top:8px; padding-bottom:8px; }
+  .seg button, .currency-cell, .home-add { min-height:44px; }
+  .charts, .list { gap:12px; }
+  .summary { margin-bottom:12px; }
+  .toolbar { margin-bottom:12px; }
+  #settingsDialog .settings-group { margin-top:12px; }
+  #settingsDialog .settings-group:first-of-type { margin-top:0; }
+}
