@@ -123,8 +123,8 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       </label>
       <fieldset class="type-switch">
         <legend>类型</legend>
-        <label><input type="radio" name="fType" value="subscription" checked>订阅（按期续费）</label>
-        <label><input type="radio" name="fType" value="buyout">买断（一次付清）</label>
+        <label><input type="radio" name="fType" value="subscription" checked>订阅</label>
+        <label><input type="radio" name="fType" value="buyout">买断</label>
       </fieldset>
       <div class="grid2">
         <label>分类
@@ -171,14 +171,20 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           </select>
         </label>
       </div>
-      <label id="expiryLabel">到期日 *（自动算，可改）
+      <div class="row2">
+      <label id="expiryLabel">订阅到期日 *
         <input id="fExpiry" name="expiry_date" type="date" required autocomplete="off" aria-describedby="expiryError">
         <span class="field-error" id="expiryError" role="alert" hidden></span>
       </label>
-      <label id="reminderLabel">提前提醒（天，逗号分隔）
-        <input id="fReminder" name="reminder_days" inputmode="text" placeholder="7,3,1,0（留空 = 不提醒）" autocomplete="off" spellcheck="false" aria-describedby="reminderError">
+      <div class="field" id="reminderLabel"><label for="fReminderBtn">到期前提醒</label>
+        <div class="reminder-select">
+          <button type="button" id="fReminderBtn" aria-haspopup="true" aria-expanded="false">提前 7、3、1 天和当天</button>
+          <div class="reminder-panel" id="fReminderPanel" hidden></div>
+        </div>
+        <input type="hidden" id="fReminder" name="reminder_days" value="7,3,1,0">
         <span class="field-error" id="reminderError" role="alert" hidden></span>
-      </label>
+      </div>
+      </div>
       <label class="check" id="autoRenewLabel">
         <input type="checkbox" id="fAutoRenew" name="auto_renew" autocomplete="off">
         已开自动续费
@@ -188,12 +194,12 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <label>支付方式
         <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝 / 苹果…" autocomplete="off">
       </label>
-      <label>官网域名（可选，用来显示图标）
+      <label>官网域名
         <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="不填也能自动识别图标；识别不到再填，如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
         <span class="field-error" id="iconDomainError" role="alert" hidden></span>
       </label>
       <label>备注
-        <input id="fNotes" name="notes" maxlength="500" placeholder="可选" autocomplete="off">
+        <input id="fNotes" name="notes" maxlength="500" autocomplete="off">
       </label>
       </section>
       <p class="error" id="editError" role="alert" hidden></p>
@@ -208,7 +214,8 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     <form id="settingsForm" method="dialog">
       <h2 id="settingsTitle">设置</h2>
       <section class="settings-group"><h3>通知</h3>
-      <label>渠道
+      <div class="row2">
+      <label>通知渠道
         <select id="sChannel" name="channel">
           <option value="none">不推送</option>
           <option value="serverchan">Server酱（推到微信）</option>
@@ -218,9 +225,10 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <option value="webhook">通用 Webhook</option>
         </select>
       </label>
-      <label data-channel-field="serverchan pushplus wecom telegram webhook">每天推送时间（北京时间）
+      <label data-channel-field="serverchan pushplus wecom telegram webhook">通知时间
         <input type="time" id="sNotifyTime" name="notify_time" step="300" value="09:00">
       </label>
+      </div>
       <div class="field" data-channel-field="serverchan"><label for="sSendkey">Server酱 SendKey</label>
         <span class="input-wrap"><input type="password" id="sSendkey" name="sendkey" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sSendkey" aria-pressed="false">显示</button></span>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="sendkey" hidden>清除 SendKey</button>

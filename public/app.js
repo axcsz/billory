@@ -540,7 +540,7 @@ document.querySelectorAll('input[name="fType"]').forEach((r) => r.addEventListen
   if (formType() === "subscription" && prevFormType === "buyout") {
     if ($("fStart").value) $("fExpiry").value = addMonths($("fStart").value, parseInt($("fCycle").value, 10));
     expiryManual = false;
-    if (!$("fReminder").value.trim()) $("fReminder").value = "7,3,1,0";
+    if (!$("fReminder").value.trim()) { $("fReminder").value = "7,3,1,0"; syncReminderSelect(); }
   }
   prevFormType = formType();
   syncTypeFields();
@@ -563,6 +563,45 @@ function categoryValue() {
     ? ($("fCategoryCustom").value.trim() || "其他")
     : $("fCategory").value;
 }
+
+// 到期前提醒: 下拉多选, 选中值同步回隐藏输入框 fReminder（逗号分隔, 和原来一致）
+const REMINDER_PRESETS = [30, 14, 7, 3, 1, 0];
+const reminderDayLabel = (d) => d === 0 ? "当天" : `提前 ${d} 天`;
+function syncReminderSelect() {
+  const selected = new Set($("fReminder").value.split(",").map((v) => parseInt(v, 10)).filter((v) => Number.isInteger(v) && v >= 0));
+  const options = [...new Set([...REMINDER_PRESETS, ...selected])].sort((a, b) => b - a);
+  $("fReminderPanel").innerHTML = options.map((d) =>
+    `<label class="reminder-option"><input type="checkbox" value="${d}"${selected.has(d) ? " checked" : ""}>${reminderDayLabel(d)}</label>`).join("");
+  const chosen = options.filter((d) => selected.has(d));
+  const days = chosen.filter((d) => d > 0);
+  $("fReminderBtn").textContent = !chosen.length ? "不提醒"
+    : days.length && chosen.includes(0) ? `提前 ${days.join("、")} 天和当天`
+    : days.length ? `提前 ${days.join("、")} 天` : "当天";
+  $("fReminderBtn").classList.toggle("muted-text", !chosen.length);
+}
+$("fReminderBtn").addEventListener("click", () => {
+  const panel = $("fReminderPanel");
+  panel.hidden = !panel.hidden;
+  $("fReminderBtn").setAttribute("aria-expanded", String(!panel.hidden));
+});
+$("fReminderPanel").addEventListener("change", () => {
+  const values = [...$("fReminderPanel").querySelectorAll("input:checked")].map((el) => el.value);
+  $("fReminder").value = values.join(",");
+  syncReminderSelect();
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".reminder-select") && !$("fReminderPanel").hidden) {
+    $("fReminderPanel").hidden = true;
+    $("fReminderBtn").setAttribute("aria-expanded", "false");
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("fReminderPanel").hidden) {
+    $("fReminderPanel").hidden = true;
+    $("fReminderBtn").setAttribute("aria-expanded", "false");
+    $("fReminderBtn").focus();
+  }
+});
 
 function openEdit(sub = null) {
   document.querySelector(`input[name="fType"][value="${sub && isBuyout(sub) ? "buyout" : "subscription"}"]`).checked = true;
@@ -594,6 +633,8 @@ function openEdit(sub = null) {
   $("fCycle").value = cycleValue;
   $("fExpiry").value = sub && !isBuyout(sub) ? sub.expiry_date : sub ? "" : addMonths(today, 1);
   $("fReminder").value = sub ? sub.reminder_days : "7,3,1,0";
+  $("fReminderPanel").hidden = true;
+  syncReminderSelect();
   $("fPayment").value = sub ? sub.payment_method : "";
   $("fAutoRenew").checked = sub ? !!sub.auto_renew : false;
   $("fIconDomain").value = sub ? (sub.icon_domain || "") : "";
