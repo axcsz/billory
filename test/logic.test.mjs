@@ -79,7 +79,7 @@ test("normalizeIconDomain 尾点与超长", () => {
 
 test("validateSubscription 边界", () => {
   const base = { name: "测试", start_date: "2026-12-13", expiry_date: "2027-01-13", cycle_months: 1, price: 25 };
-  assert.match(validateSubscription({ ...base, expiry_date: "2026-12-01" }, "2026-12-13").error, /到期日不能早于开始日/);
+  assert.match(validateSubscription({ ...base, expiry_date: "2026-12-01" }, "2026-12-13").error, /到期日不能比开始日早/);
   assert.match(validateSubscription({ ...base, price: Infinity }, "2026-12-13").error, /价格/);
   assert.match(validateSubscription({ ...base, price: 1e15 }, "2026-12-13").error, /价格/);
   assert.equal(validateSubscription({ ...base, price: 19.999 }, "2026-12-13").value.price, 20);
@@ -735,7 +735,7 @@ test("3 导入去重按出现次数：同名同价仅备注不同不丢，重复
 test("4 提醒天数/价格填错报错，不静默吞掉；导入坏价格计入 skipped", async () => {
   const base = { name: "测试", start_date: "2026-12-13", expiry_date: "2027-01-13", cycle_months: 1, price: 25 };
   for (const bad of ["abc", "7;3", "400", "3.5", "-1", "7,abc"]) {
-    assert.match(validateSubscription({ ...base, reminder_days: bad }, "2026-12-13").error, /提前提醒/, bad);
+    assert.match(validateSubscription({ ...base, reminder_days: bad }, "2026-12-13").error, /提醒天数/, bad);
   }
   assert.equal(validateSubscription({ ...base, reminder_days: "7, 3，1 0" }, "2026-12-13").value.reminder_days, "7,3,1,0");
   assert.equal(validateSubscription({ ...base, reminder_days: "" }, "2026-12-13").value.reminder_days, "");

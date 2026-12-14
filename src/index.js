@@ -514,11 +514,11 @@ function parsePrice(raw, currency) {
   let n;
   if (typeof raw === "number") n = raw;
   else if (typeof raw === "string" && /^-?(\d+\.?\d*|\.\d+)$/.test(raw.trim())) n = Number(raw.trim());
-  else return { error: "价格填得不对，应填数字，如 25 或 15.99" };
-  if (!Number.isFinite(n)) return { error: "价格看起来不对，请检查一下" };
-  if (n < 0) return { error: "价格不能是负数，请检查一下" };
+  else return { error: "价格填错了，填数字，如 25 或 15.99" };
+  if (!Number.isFinite(n)) return { error: "价格看起来不对" };
+  if (n < 0) return { error: "价格不能是负数" };
   const limit = currency === "JPY" ? 100000000 : 1000000;
-  if (n > limit) return { error: "价格看起来不对，请检查一下" };
+  if (n > limit) return { error: "价格看起来不对" };
   return { price: currency === "JPY" ? Math.round(n) : Math.round(n * 100) / 100 };
 }
 
@@ -565,13 +565,13 @@ export function validateSubscription(input, today) {
   const type = input.type === "buyout" ? "buyout" : "subscription";
   const startRaw = textField(input.start_date);
   const start = startRaw === null ? "" : (startRaw || today);
-  if (!parseDate(start) || !validYear(start)) return { error: type === "buyout" ? "购买日期格式不对，应为 YYYY-MM-DD" : "订阅开始日期格式不对，应为 YYYY-MM-DD" };
+  if (!parseDate(start) || !validYear(start)) return { error: type === "buyout" ? "购买日期格式不对，应该是 YYYY-MM-DD" : "开始日期格式不对，应该是 YYYY-MM-DD" };
   // 买断没有到期日：expiry_date 用购买日占位（老库该列 NOT NULL），其余到期相关字段一律归零
   const expiryRaw = textField(input.expiry_date);
   const expiry = type === "buyout" ? start : (expiryRaw === null ? "" : expiryRaw);
   if (type === "subscription") {
-    if (!parseDate(expiry) || !validYear(expiry)) return { error: "到期日期格式不对，应为 YYYY-MM-DD" };
-    if (expiry < start) return { error: "到期日不能早于开始日，请检查一下日期" };
+    if (!parseDate(expiry) || !validYear(expiry)) return { error: "到期日期格式不对，应该是 YYYY-MM-DD" };
+    if (expiry < start) return { error: "到期日不能比开始日早" };
   }
   // 周期填错直接报错，不静默钳制/截断（1.9 或 "1abc" 不能悄悄变 1）
   let cycleRaw = 1;
@@ -580,7 +580,7 @@ export function validateSubscription(input, today) {
     cycleRaw = typeof raw === "number" ? raw
       : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
     if (!Number.isInteger(cycleRaw) || cycleRaw < 1 || cycleRaw > 60) {
-      return { error: "订阅时长不对，应为 1 到 60 个月" };
+      return { error: "订阅时长不对，应该是 1 到 60 个月" };
     }
   }
   const cycle = cycleRaw;
@@ -593,16 +593,16 @@ export function validateSubscription(input, today) {
     if (input.reminder_days === undefined) reminderDays = "7,3,1,0";
     else {
       const parsed = parseReminderDaysStrict(input.reminder_days);
-      if (parsed.error) return { error: "提前提醒天数填得不对，像 7,3,1,0 这样填（0 到 365 的整数），留空表示不提醒" };
+      if (parsed.error) return { error: "提醒天数填错了，照 7,3,1,0 这样填（0 到 365），留空就不提醒" };
       reminderDays = parsed.days.join(",");
     }
   }
   // 官网域名填了却不合法就报错，不静默清空（用户会以为存上了）
   const iconDomainText = textField(input.icon_domain);
-  if (iconDomainText === null) return { error: "官网域名格式不对，填类似 iqiyi.com 这样的域名，或留空" };
+  if (iconDomainText === null) return { error: "官网域名格式不对，填 iqiyi.com 这样的，或留空" };
   const iconDomainRaw = iconDomainText.trim();
   const iconDomain = normalizeIconDomain(iconDomainRaw);
-  if (iconDomainRaw && !iconDomain) return { error: "官网域名格式不对，填类似 iqiyi.com 这样的域名，或留空" };
+  if (iconDomainRaw && !iconDomain) return { error: "官网域名格式不对，填 iqiyi.com 这样的，或留空" };
   const status = input.status === "cancelled" ? "cancelled" : "active";
   const category = textField(input.category);
   const paymentMethod = textField(input.payment_method);
@@ -696,10 +696,10 @@ async function getNotifyConfig(env) {
     config = JSON.parse(await decodeNotifyConfig(env, raw));
   } catch (err) {
     if (err.message?.includes("NOTIFY_ENCRYPTION_KEY")) throw err;
-    throw new Error("提醒配置数据损坏，无法读取。为防覆盖原有密钥已拒绝操作，请检查数据库或重新保存提醒设置。");
+    throw new Error("提醒配置损坏，读不出来。为防覆盖密钥，已拒绝操作。检查数据库，或重新保存提醒设置。");
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) {
-    throw new Error("提醒配置数据损坏，无法读取。为防覆盖原有密钥已拒绝操作，请检查数据库或重新保存提醒设置。");
+    throw new Error("提醒配置损坏，读不出来。为防覆盖密钥，已拒绝操作。检查数据库，或重新保存提醒设置。");
   }
   // 配了加密钥匙但库里还是明文（刚启用加密）：读到就顺手加密写回，不用等用户再保存一次
   if (!raw.startsWith(NOTIFY_ENC_PREFIX) && env.NOTIFY_ENCRYPTION_KEY) {
@@ -730,7 +730,7 @@ export async function sendNotification(config, title, body) {
   try {
     return await sendNotificationInner(config, title, body);
   } catch {
-    return { ok: false, error: "推送失败：连不上提醒服务，请检查渠道配置和网络后再试" };
+    return { ok: false, error: "推送失败：连不上提醒服务，检查渠道配置和网络后再试" };
   }
 }
 
@@ -879,7 +879,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
       ).bind(sub.id, sub.expiry_date, tier, today, now.getTime())))
     : [];
   const due = candidates.filter((_, i) => claims[i].meta.changes > 0);
-  if (!due.length) return { ok: true, sent: 0, message: "今天没有需要提醒的订阅" };
+  if (!due.length) return { ok: true, sent: 0, message: "今天没有要提醒的订阅" };
 
   // 按渠道上限分片（按行拼、不切断单条）：同日到期太多时整条超长会被渠道拒收、
   // 一条都发不出。企业微信 content 上限 2048 字节，Telegram text 上限 4096 字符，
@@ -960,9 +960,9 @@ async function handleApi(request, env, url) {
     const raw = await readLimitedText(request, limit + 1);
     if (raw.length > limit) return fail("请求内容太大了", 413);
     if (raw.trim()) {
-      try { body = JSON.parse(raw); } catch { return fail("请求格式不对，请刷新页面再试"); }
+      try { body = JSON.parse(raw); } catch { return fail("请求格式不对，刷新页面再试"); }
       if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return fail("请求格式不对，请刷新页面再试");
+        return fail("请求格式不对，刷新页面再试");
       }
     }
   }
@@ -1132,7 +1132,7 @@ async function handleApi(request, env, url) {
     const conflictOr404 = async () => {
       const still = await env.DB.prepare("SELECT id FROM subscriptions WHERE id = ?").bind(id).first();
       return still
-        ? fail("这条订阅刚在别处被改过，已为你刷新，请确认后再操作", 409)
+        ? fail("这条刚在别处被改过，已刷新，确认后再操作", 409)
         : fail("订阅不存在", 404);
     };
     if (method === "DELETE" && !subMatch[2]) {
@@ -1149,13 +1149,13 @@ async function handleApi(request, env, url) {
     if (!existing) return fail("订阅不存在", 404);
 
     if (subMatch[2] === "/renew" && method === "POST") {
-      if (existing.type === "buyout") return fail("这是买断的软件，不用到期续费");
+      if (existing.type === "buyout") return fail("买断不用续费");
       let months = existing.cycle_months;
       if (body.cycle_months !== undefined) {
         const raw = body.cycle_months;
         months = typeof raw === "number" ? raw
           : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
-        if (!Number.isInteger(months) || months < 1 || months > 60) return fail("订阅时长不对，应为 1 到 60 个月");
+        if (!Number.isInteger(months) || months < 1 || months > 60) return fail("订阅时长不对，应该是 1 到 60 个月");
       }
       const expired = diffDays(today, existing.expiry_date) < 0;
       const base = expired ? today : existing.expiry_date;
@@ -1163,7 +1163,7 @@ async function handleApi(request, env, url) {
       const anchor = expired ? Number(today.slice(8, 10))
         : existing.anchor_day || Number(existing.expiry_date.slice(8, 10));
       const newExpiry = addMonths(base, months, anchor);
-      if (!newExpiry || Number(newExpiry.slice(0, 4)) > 2100) return fail("到期日太远了，请检查一下日期");
+      if (!newExpiry || Number(newExpiry.slice(0, 4)) > 2100) return fail("到期日太远了");
       // 续费价格走和添加/编辑同款校验：负数/非数字/超大都拒绝
       let price = existing.price;
       if (body.price !== undefined) {
@@ -1185,7 +1185,7 @@ async function handleApi(request, env, url) {
       // 买断没有停订概念：明确报错，不静默无效（除非同一次请求把类型也改成订阅）
       const putBody = body;
       if (existing.type === "buyout" && putBody.type !== "subscription" && putBody.status === "cancelled") {
-        return fail("买断的软件不用停订，不想留着可以直接删除");
+        return fail("买断不用停订，不想留直接删除");
       }
       // 部分更新：以数据库现有记录为底，只合并请求里传的字段（停订/恢复只传 status，
       // 旧页面不会把别处的新改动覆盖回去）；校验对合并后的完整记录做
@@ -1234,18 +1234,18 @@ async function handleApi(request, env, url) {
     for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id"]) {
       if (body[key] !== undefined && body[key] !== null
           && typeof body[key] !== "string" && typeof body[key] !== "number") {
-        return fail("提醒渠道配置格式不对，请检查填写内容");
+        return fail("提醒渠道配置格式不对");
       }
       if (body[key] !== undefined && body[key] !== null && String(body[key]).length > 4096) {
-        return fail("提醒渠道配置太长了，请检查填写内容");
+        return fail("提醒渠道配置太长了");
       }
     }
     for (const key of ["wecom_webhook", "webhook"]) {
       if (typeof body[key] === "string" && body[key].trim()) {
         let u;
-        try { u = new URL(body[key].trim()); } catch { return fail("Webhook 地址格式不对，应以 https:// 开头"); }
+        try { u = new URL(body[key].trim()); } catch { return fail("Webhook 地址格式不对，要以 https:// 开头"); }
         const local = ["localhost", "127.0.0.1"].includes(u.hostname);
-        if (u.protocol !== "https:" && !local) return fail("Webhook 地址应以 https:// 开头");
+        if (u.protocol !== "https:" && !local) return fail("Webhook 地址要以 https:// 开头");
       }
     }
     if (body.notify_time !== undefined && !normalizeNotifyTime(body.notify_time)) {
@@ -1265,12 +1265,12 @@ async function handleApi(request, env, url) {
         return json({ ok: true });
       }
     }
-    return fail("设置刚在别处被改过，请刷新后重试", 409);
+    return fail("设置刚在别处被改过，刷新后重试", 409);
   }
 
   if (path === "/api/settings/test-notify" && method === "POST") {
     const { config } = await getNotifyConfig(env);
-    const result = await sendNotification(config, "Billory 测试提醒", "如果你收到这条消息，说明到期提醒已经配置好了。");
+    const result = await sendNotification(config, "Billory 测试提醒", "收到这条，说明提醒配好了。");
     return result.ok ? json({ ok: true, message: "测试提醒已发送" }) : fail(result.error, 502);
   }
 
@@ -1320,7 +1320,7 @@ async function handleApi(request, env, url) {
     } else if (Date.now() - Number(existingLock.split(":")[0] || 0) > 120000) {
       locked = await setSettingCAS(env, "import_lock", existingLock, lockToken);
     }
-    if (!locked) return fail("正在导入中，请稍等片刻再试", 409);
+    if (!locked) return fail("正在导入，稍后再试", 409);
     try {
       return await runImport(env, list, today);
     } finally {
@@ -1388,7 +1388,7 @@ export default {
         // 带人话的配置错误（如提醒配置损坏）原样告诉用户该怎么处理
         console.error(JSON.stringify({ event: "api_error", path: url.pathname, error: err.message }));
         const userFacing = /提醒配置|NOTIFY_ENCRYPTION_KEY|数据库迁移/.test(err.message || "");
-        return fail(userFacing ? err.message : "服务器出错，请稍后再试", 500);
+        return fail(userFacing ? err.message : "服务器出错，稍后再试", 500);
       }
     }
     return env.ASSETS.fetch(request);

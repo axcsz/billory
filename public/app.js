@@ -144,7 +144,7 @@ function renderStats() {
   nextEl.hidden = !next && !expiredCount;
   const calIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
   nextEl.innerHTML = expiredCount
-    ? `${calIcon}<span class="next-text">有 ${expiredCount} 条订阅已过期</span><span class="badge danger">优先处理</span>`
+    ? `${calIcon}<span class="next-text">有 ${expiredCount} 条已过期</span><span class="badge danger">去续费</span>`
     : next ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>` : "";
   $("statSoon").closest(".mini-stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".mini-stat").classList.toggle("zero", expiredCount === 0);
@@ -188,10 +188,10 @@ function renderStats() {
   $("categoryWrap").classList.toggle("single", cats.length < 2 || !showTrend);
   const currencyLabel = (code) => ({ CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[code]);
   const primaryLabel = currencyLabel(primary);
-  $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}，按订阅存续推算）`;
+  $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}）`;
   $("categorySub").textContent = allCats.length > 8
-    ? `各分类月均支出（${primaryLabel}，只显示前 8 个分类）`
-    : `各分类月均支出（${primaryLabel}）`;
+    ? `各分类每月支出（${primaryLabel}，前 8 个）`
+    : `各分类每月支出（${primaryLabel}）`;
   // 图表数据没变就不重建 SVG（搜索打字时不闪、不费电）
   const signature = JSON.stringify([primary, primaryMonthly, selectedCurrency, shownMonthly, cats,
     active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
@@ -245,8 +245,8 @@ function renderList() {
   // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
   $("sortNote").textContent = subscriptions.some(isBuyout)
-    ? "按到期日排序，快到期的在前面；买断排在订阅后面"
-    : "按到期日排序，快到期的在前面";
+    ? "按到期日排，快到期的在前，买断在后"
+    : "按到期日排，快到期的在前";
   let list = [...subscriptions]
     .sort((a, b) => group(a) - group(b)
       || (group(a) === 1 ? b.start_date.localeCompare(a.start_date) : (a.days_left ?? 0) - (b.days_left ?? 0)))
@@ -264,11 +264,11 @@ function renderList() {
   $("emptyHint").hidden = list.length > 0;
   if (!list.length) {
     const msg = !subscriptions.length
-      ? "还没有订阅。录入第一个，快到期时这里会提醒你续费。"
+      ? "还没有订阅，点「添加订阅」加第一个。"
       : keyword
         ? `没找到包含「${$("searchInput").value.trim()}」的订阅。`
-        : { soon: "未来 30 天内没有要到期的订阅，安心。", expired: "没有已过期的订阅。", cancelled: "没有已停订的订阅。", buyout: "还没有买断的软件，添加时选「买断」就会出现在这里。" }[filter]
-          || "这个分类下暂时没有订阅。";
+        : { soon: "未来 30 天没有要到期的。", expired: "没有已过期的订阅。", cancelled: "没有已停订的订阅。", buyout: "还没有买断的软件。" }[filter]
+          || "这里没有订阅。";
     const action = !subscriptions.length
       ? `<button class="btn primary" type="button" data-empty-action="add">添加订阅</button>`
       : keyword
@@ -353,7 +353,7 @@ async function loadSubscriptions() {
     if (subscriptions.length) { toast("刷新失败：" + err.message); return; }
     $("list").innerHTML = "";
     $("emptyHint").hidden = false;
-    $("emptyHint").innerHTML = `<p>列表没加载出来（${esc(err.message)}），检查网络后再试。</p><button class="btn primary" type="button" data-empty-action="retry">重新加载</button>`;
+    $("emptyHint").innerHTML = `<p>加载失败（${esc(err.message)}），检查网络后重试。</p><button class="btn primary" type="button" data-empty-action="retry">重新加载</button>`;
   }
 }
 
@@ -385,8 +385,8 @@ function showAuth() {
   $("topActions").hidden = true;
   $("authTitle").textContent = initialized ? "登录" : "第一次使用，设置密码";
   $("authHint").textContent = initialized
-    ? "输入你设置的密码。"
-    : "给 Billory 设置一个登录密码，以后打开都要输它。";
+    ? "输入密码。"
+    : "设置登录密码，以后打开都要输入。";
   $("authSubmit").textContent = initialized ? "登录" : "设置密码并进入";
   $("authPassword").autocomplete = initialized ? "current-password" : "new-password";
   // 首次设密码要输两遍确认：输错一位就锁死自己，只能去数据库删密码重设
@@ -426,7 +426,7 @@ $("authForm").addEventListener("submit", async (e) => {
   authInFlight = true;
   $("authError").hidden = true;
   if (!initialized && $("authPassword").value !== $("authPasswordConfirm").value) {
-    $("authError").textContent = "两次输入的密码不一样，检查一下再提交。";
+    $("authError").textContent = "两次密码不一样。";
     $("authError").hidden = false;
     $("authPasswordConfirm").focus();
     return;
@@ -644,13 +644,13 @@ function editFormSnapshot() {
 }
 async function closeEdit() {
   if (editFormSnapshot() !== editSnapshot
-      && !(await askConfirm("有没保存的修改，确定放弃吗？", "放弃修改", true))) return;
+      && !(await askConfirm("有修改没保存，放弃吗？", "放弃修改", true))) return;
   $("editDialog").close();
 }
 $("editDialog").addEventListener("cancel", async (e) => {
   if (editFormSnapshot() === editSnapshot) return;
   e.preventDefault();
-  if (await askConfirm("有没保存的修改，确定放弃吗？", "放弃修改", true)) $("editDialog").close();
+  if (await askConfirm("有修改没保存，放弃吗？", "放弃修改", true)) $("editDialog").close();
 });
 
 $("addBtn").addEventListener("click", () => openEdit());
@@ -673,23 +673,23 @@ let editInFlight = false;
 $("editForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (editInFlight) return; // 保存中按回车不能重复提交建两条
-  if (!fieldError("fStart", "startError", $("fStart").value ? "" : "开始日不能为空，填上再保存。")) return;
-  if (!fieldError("fName", "nameError", $("fName").value.trim() ? "" : "软件名字不能为空，填上再保存。")) return;
+  if (!fieldError("fStart", "startError", $("fStart").value ? "" : "开始日不能为空。")) return;
+  if (!fieldError("fName", "nameError", $("fName").value.trim() ? "" : "软件名字不能为空。")) return;
   const priceValue = $("fPrice").value.trim();
   if (!fieldError("fPrice", "priceError",
-      priceValue && !(Number(priceValue) >= 0) ? "价格不能是负数，检查一下再保存。" : "")) return;
+      priceValue && !(Number(priceValue) >= 0) ? "价格不能是负数。" : "")) return;
   const buyout = formType() === "buyout";
   const reminderValue = $("fReminder").value.trim();
   if (!fieldError("fReminder", "reminderError",
       !buyout && reminderValue && reminderValue.split(/[,，\s]+/).filter(Boolean)
         .some((t) => !/^\d+$/.test(t) || +t > 365)
-        ? "提前提醒天数填得不对，像 7,3,1,0 这样填，留空表示不提醒。" : "")) return;
+        ? "提醒天数填错了，照 7,3,1,0 这样填，留空就不提醒。" : "")) return;
   if (!fieldError("fExpiry", "expiryError",
       buyout ? ""
         : !$("fStart").value || !$("fExpiry").value
           ? "开始日和到期日都要填。"
           : $("fExpiry").value < $("fStart").value
-            ? "到期日比开始日还早，检查一下日期。" : "")) return;
+            ? "到期日不能比开始日早。" : "")) return;
   const id = $("fId").value;
   const existing = subscriptions.find((s) => String(s.id) === id);
   const payload = {
@@ -782,7 +782,7 @@ $("list").addEventListener("click", async (e) => {
           expected_updated_at: sub.updated_at,
         }),
       });
-      toast(btn.dataset.action === "cancel" ? "已标为停订，不再提醒；点「恢复」可撤销" : "已恢复订阅");
+      toast(btn.dataset.action === "cancel" ? "已停订，不再提醒" : "已恢复订阅");
       upsertLocal(data.subscription);
       restoreActionFocus(sub.id, btn.dataset.action === "cancel" ? "resume" : "renew");
     } else if (btn.dataset.action === "delete") {
@@ -899,14 +899,14 @@ function settingsFormSnapshot() {
 }
 async function closeSettings() {
   if (settingsFormSnapshot() !== settingsSnapshot
-      && !(await askConfirm("有没保存的设置修改，确定放弃吗？", "放弃修改", true))) return;
+      && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
   $("settingsDialog").close();
 }
 $("settingsClose").addEventListener("click", closeSettings);
 $("settingsDialog").addEventListener("cancel", async (e) => {
   if (settingsFormSnapshot() === settingsSnapshot) return;
   e.preventDefault();
-  if (await askConfirm("有没保存的设置修改，确定放弃吗？", "放弃修改", true)) $("settingsDialog").close();
+  if (await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true)) $("settingsDialog").close();
 });
 
 // 通知密钥默认打码，点「显示」才临时看明文核对粘贴内容。
@@ -925,7 +925,7 @@ document.querySelectorAll("[data-toggle]").forEach((btn) => {
 document.querySelectorAll("[data-clear]").forEach((btn) => {
   btn.addEventListener("click", async (e) => {
     e.preventDefault();
-    if (!(await askConfirm(`确定${btn.textContent}吗？清除后提醒会发不出去，需要重新填写。`, "清除", true))) return;
+    if (!(await askConfirm(`确定${btn.textContent}吗？清掉后提醒发不出去，要重新填。`, "清除", true))) return;
     btn.disabled = true;
     try {
       await api("/api/settings", {
@@ -934,7 +934,7 @@ document.querySelectorAll("[data-clear]").forEach((btn) => {
       });
       const data = await api("/api/settings");
       refreshSecretHints(data.notify);
-      settingsNotice("已清除，重新填写后记得保存设置。");
+      settingsNotice("已清除，填好后保存设置。");
     } catch (err) {
       settingsNotice(err.message, true);
     } finally {
@@ -966,7 +966,7 @@ $("testNotifyBtn").addEventListener("click", async () => {
   try {
     await saveSettings();
     const data = await api("/api/settings/test-notify", { method: "POST", body: "{}" });
-    settingsNotice(data.message + "，去看看手机收到没有。");
+    settingsNotice(data.message + "，看看手机收到没有。");
   } catch (err) {
     settingsNotice(err.message, true);
   } finally {
@@ -1032,14 +1032,14 @@ $("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   if (file.size > 2 * 1024 * 1024) {
-    settingsNotice("导入失败：备份文件太大了（超过 2MB），请确认选的是导出的备份。", true);
+    settingsNotice("导入失败：文件超过 2MB，不像导出的备份。", true);
     e.target.value = "";
     return;
   }
   try {
     let data;
     try { data = JSON.parse(await file.text()); }
-    catch { throw new Error("这个文件不是有效的备份文件，请选之前导出的 JSON。"); }
+    catch { throw new Error("这不是备份文件，选之前导出的 JSON。"); }
     const result = await api("/api/import", { method: "POST", body: JSON.stringify(data) });
     const extra = [
       result.duplicates ? `跳过重复 ${result.duplicates} 条` : "",
@@ -1050,7 +1050,7 @@ $("importFile").addEventListener("change", async (e) => {
     settingsSnapshot = settingsFormSnapshot();
     $("settingsDialog").close();
     toast(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}`
-      + (result.imported ? "。旧备份里续费过的订阅可能重复出现，请核对列表" : ""));
+      + (result.imported ? "。旧备份可能有重复，核对一下列表" : ""));
   } catch (err) {
     settingsNotice("导入失败：" + err.message, true);
   }
@@ -1059,7 +1059,7 @@ $("importFile").addEventListener("change", async (e) => {
 
 init().catch((err) => {
   showAuth();
-  $("authError").textContent = "连不上服务器，请刷新页面再试。（" + err.message + "）";
+  $("authError").textContent = "连不上服务器，刷新页面再试。（" + err.message + "）";
   $("authError").hidden = false;
 });
 
