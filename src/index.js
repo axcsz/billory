@@ -165,16 +165,18 @@ async function fetchAppStoreIcon(name) {
   // 中国区优先；英文名再补查美区（Netflix、ChatGPT 等不在中国区上架）。
   // 两区并行查、按中国区优先取结果，不再等中国区查不到才查美区；
   // 每个外部请求都带超时，上游挂住时图标接口不跟着无限等。
-  const countries = /[\u4e00-\u9fff]/.test(name) ? ["CN"] : ["CN", "US"];
-  const searches = await Promise.all(countries.map(async (country) => {
+  const countries = /[\u4e00-\u9fff]/.test(name) ? ["CN", "US"] : ["CN", "US"];
+  const cleaned = name.replace(/(会员|plus|pro|高级版|专业版|付费版|订阅|vip|svip|premium)$/i, "").trim();
+  const terms = [...new Set([name, cleaned].filter(Boolean))];
+  const searches = await Promise.all(countries.flatMap((country) => terms.map(async (term) => {
     try {
-      const api = `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=software&country=${country}&limit=5`;
+      const api = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=software&country=${country}&limit=10`;
       const resp = await fetch(api, { cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
       if (!resp.ok) return "";
       const data = await resp.json();
-      return pickAppStoreIcon(name, data.results);
+      return pickAppStoreIcon(term, data.results);
     } catch { return ""; }
-  }));
+  })));
   for (const iconUrl of searches) {
     // 图片地址由上游 JSON 决定，只认苹果图片域名，防被指向别处
     let host = "";
@@ -1067,9 +1069,15 @@ async function handleApi(request, env, url) {
     }
     const domain = normalizeIconDomain(url.searchParams.get("domain"));
     if (!domain) return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
-    const candidates = domain.startsWith("www.") || domain.split(".").length > 2
-      ? [`https://${domain}/favicon.ico`, `https://www.${domain.replace(/^www\./, "")}/favicon.ico`]
-      : [`https://www.${domain}/favicon.ico`, `https://${domain}/favicon.ico`];
+    const bare = domain.replace(/^www\./, "");
+    const candidates = [
+      `https://${domain}/apple-touch-icon.png`,
+      `https://www.${bare}/apple-touch-icon.png`,
+      `https://${domain}/favicon.ico`,
+      `https://www.${bare}/favicon.ico`,
+      `https://icons.duckduckgo.com/ip3/${bare}.ico`,
+      `https://www.google.com/s2/favicons?domain=${bare}&sz=128`,
+    ];
     // 两个候选地址并行取、按优先顺序用；重定向逐跳校验（只许 https 普通域名，
     // 防官网被攻陷/配置错误时把请求引到内网地址），响应限长流式读
     const fetched = await Promise.all(candidates.map(async (target) => {
