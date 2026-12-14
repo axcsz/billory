@@ -622,5 +622,5 @@ label, .field { min-width:0; }
   border:0; background:transparent; accent-color:var(--primary);
 }
 
-/* 卡片信息行不在词中间断行（自动续费中不拆成两行） */
-.sub-meta { word-break:keep-all; }
+/* 卡片信息行只占一行，过长省略，不再把自动续费中拆到第二行 */
+.item-meta { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
