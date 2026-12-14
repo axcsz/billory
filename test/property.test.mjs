@@ -851,3 +851,12 @@ test("属性·启用加密后明文配置读到即自动加密，内容不变", 
   raw = env.DB.db.prepare("SELECT value FROM settings WHERE key = 'notify_config'").get().value;
   assert.ok(raw.startsWith("enc:v1:") && !raw.includes("PLAIN-TOKEN"));
 });
+
+test("属性·支出趋势跟随所选币种，不锁死主币种", async () => {
+  const { readFileSync } = await import("node:fs");
+  const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const trendBlock = appJs.slice(appJs.indexOf("const now = new Date();"), appJs.indexOf("const total = allCats.reduce"));
+  assert.ok(trendBlock.includes("!== selectedCurrency"));
+  assert.ok(!trendBlock.includes("primary"), "趋势计算不许再引用主币种");
+  assert.ok(appJs.includes("currencyLabel(selectedCurrency)"), "趋势副标题要标所选币种");
+});

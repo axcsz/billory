@@ -180,19 +180,22 @@ function renderStats() {
   const allCats = [...catMap.entries()].sort((x, y) => y[1] - x[1]);
   const cats = allCats.slice(0, 8);
   const showCharts = active.some((s) => normalizeCurrency(s.currency) === primary && s.monthly_cost);
-  $("categoryWrap").hidden = !showCharts;
+  // 趋势图跟随费用卡所选币种；分类图仍按主币种
+  const showTrend = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
+  $("categoryWrap").hidden = !showCharts && !showTrend;
   $("categoryCard").hidden = cats.length < 2;
-  $("trendCard").hidden = !showCharts;
-  $("categoryWrap").classList.toggle("single", cats.length < 2);
-  const primaryLabel = { CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[primary];
-  $("trendSub").textContent = `近 6 个月每月支出（${primaryLabel}，按订阅存续推算）`;
+  $("trendCard").hidden = !showTrend;
+  $("categoryWrap").classList.toggle("single", cats.length < 2 || !showTrend);
+  const currencyLabel = (code) => ({ CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[code]);
+  const primaryLabel = currencyLabel(primary);
+  $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}，按订阅存续推算）`;
   $("categorySub").textContent = allCats.length > 8
     ? `各分类月均支出（${primaryLabel}，只显示前 8 个分类）`
     : `各分类月均支出（${primaryLabel}）`;
   // 图表数据没变就不重建 SVG（搜索打字时不闪、不费电）
-  const signature = JSON.stringify([primary, primaryMonthly, cats,
+  const signature = JSON.stringify([primary, primaryMonthly, selectedCurrency, shownMonthly, cats,
     active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
-  if (showCharts && signature !== chartSignature) {
+  if ((showCharts || showTrend) && signature !== chartSignature) {
     chartSignature = signature;
     // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算主币种不混币种; 趋势按订阅开始日推算
     const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--chart-${i})`);
@@ -209,7 +212,7 @@ function renderStats() {
       const endStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
       let sum = 0;
       for (const sub of active) {
-        if (normalizeCurrency(sub.currency) !== primary || !sub.monthly_cost) continue;
+        if (normalizeCurrency(sub.currency) !== selectedCurrency || !sub.monthly_cost) continue;
         // 按录入时间判断存续：续费会更新 start_date，按它算历史月份会掉到 0
         const since = sub.created_at ? new Date(sub.created_at) : null;
         const sinceStr = since
@@ -218,12 +221,12 @@ function renderStats() {
         if (sinceStr && sinceStr > endStr) continue;
         sum += sub.monthly_cost;
       }
-      months.push({ label: `${d.getMonth() + 1}月`, value: i === 0 ? primaryMonthly : sum });
+      months.push({ label: `${d.getMonth() + 1}月`, value: i === 0 ? shownMonthly : sum });
     }
     const tMax = Math.max(...months.map((m) => m.value), 1) * 1.15;
     const pts = months.map((m, i) => [padL + (plotW / 5) * i, padT + plotH - (m.value / tMax) * plotH]);
     const line = pts.map((pt) => pt.join(",")).join(" ");
-    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势，本月 ${esc(priceText(primaryMonthly, primary))}">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, primary))}/月</title></circle>${months[i].value ? `<text x="${pt[0]}" y="${pt[1] - 9}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" class="chart-value">${esc(priceText(months[i].value, primary))}</text>` : ""}<text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
+    $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势，本月 ${esc(priceText(shownMonthly, selectedCurrency))}">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, selectedCurrency))}/月</title></circle>${months[i].value ? `<text x="${pt[0]}" y="${pt[1] - 9}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" class="chart-value">${esc(priceText(months[i].value, selectedCurrency))}</text>` : ""}<text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
     const total = allCats.reduce((sum, [, val]) => sum + val, 0);
     const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
     const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
