@@ -969,3 +969,14 @@ test("月均按开始日到到期日的实际跨度算，时长只是定位到�
     { name: "y", price: 43.05, cycle_months: 12, start_date: "2026-02-21", expiry_date: "2027-02-21", auto_renew: 0 }, "2026-12-14");
   assert.equal(year.monthly_cost, +(43.05 / 12).toFixed(2));
 });
+
+test("月均整月容差：31 天制与实际月份差几天都按整月", () => {
+  // 2月1日开通、按 31 天算一个月，到期 3月4日：月均就是原价
+  const by31 = presentSubscription(
+    { name: "a", price: 60, cycle_months: 1, start_date: "2026-02-01", expiry_date: "2026-03-04", auto_renew: 0 }, "2026-02-01");
+  assert.equal(by31.monthly_cost, 60);
+  // 差 1 天的也按整月
+  const off1 = presentSubscription(
+    { name: "b", price: 60, cycle_months: 1, start_date: "2026-12-14", expiry_date: "2027-01-15", auto_renew: 0 }, "2026-12-14");
+  assert.equal(off1.monthly_cost, 60);
+});

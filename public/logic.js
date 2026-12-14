@@ -101,12 +101,18 @@ export function periodMonths(start, expiry) {
   let anchor = addMonths(start, whole);
   if (anchor > expiry) { whole -= 1; anchor = addMonths(start, whole); }
   const next = addMonths(start, whole + 1);
+  // 有的会员按 31 天算一个月、有的按实际月份，到期日会差几天：
+  // 离整月只差 3 天以内按整月算，不因多 1 天摊薄月均 (xiaobai 定)
+  if (whole >= 1 && diffDays(anchor, expiry) <= 3) return whole;
+  if (diffDays(expiry, next) <= 3) return whole + 1;
   return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
 }
 // 价格后缀按实际跨度：正好整周期写 /月 /年，手改过的写 /45天
 export function periodLabel(sub) {
   if (!sub || !sub.expiry_date) return cycleLabel(sub?.cycle_months);
   if (!isExpiryManual(sub)) return cycleLabel(sub.cycle_months);
+  const months = periodMonths(sub.start_date, sub.expiry_date);
+  if (Number.isInteger(months) && months >= 1) return cycleLabel(months);
   const days = diffDays(sub.start_date, sub.expiry_date);
   return days > 0 ? `${days}天` : cycleLabel(sub.cycle_months);
 }

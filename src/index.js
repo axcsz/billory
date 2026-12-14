@@ -275,6 +275,10 @@ export function periodMonths(start, expiry) {
   let anchor = addMonths(start, whole);
   if (anchor > expiry) { whole -= 1; anchor = addMonths(start, whole); }
   const next = addMonths(start, whole + 1);
+  // 有的会员按 31 天算一个月、有的按实际月份，到期日会差几天：
+  // 离整月只差 3 天以内按整月算，不因多 1 天摊薄月均 (xiaobai 定)
+  if (whole >= 1 && diffDays(anchor, expiry) <= 3) return whole;
+  if (diffDays(expiry, next) <= 3) return whole + 1;
   return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
 }
 
