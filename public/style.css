@@ -329,7 +329,7 @@ html[data-mode="dark"] .avatar {
   color:color-mix(in srgb, var(--avatar-fg, var(--grey-text)) 50%, var(--text));
 }
 .avatar-img {
-  position:absolute; inset:0; width:100%; height:100%; object-fit:contain; padding:3px;
+  position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:var(--surface); object-fit:contain; padding:3px;
   background:#fff; opacity:0; transition:opacity .25s ease-out;
 }
 .avatar-img.loaded { opacity:1; }
