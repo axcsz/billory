@@ -865,3 +865,7 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
 @media (min-width:1024px) {
   #settingsDialog .settings-group:nth-of-type(3) > label:first-of-type { width:calc(50% - 7px); }
 }
+
+@media (min-width:1024px) {
+  #settingsDialog .settings-group:nth-of-type(2) .dialog-actions.left { margin-top:39px; }
+}
