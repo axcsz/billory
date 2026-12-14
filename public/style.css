@@ -830,3 +830,9 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
   label, .field { font-size:13.5px; color:var(--muted); }
   .auto-renew-row { min-height:44px; }
 }
+
+/* 设置操作按钮收小: 不再整行大按钮 (PC) */
+@media (min-width:1024px) {
+  #settingsDialog .dialog-actions.left { gap:10px; }
+  #settingsDialog .dialog-actions.left .btn { flex:0 0 auto; width:auto; min-width:132px; height:40px; min-height:40px; padding:0 18px; font-size:14px; font-weight:500; border:1px solid var(--border); border-radius:10px; }
+}
