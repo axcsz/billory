@@ -658,7 +658,6 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
 
 /* 设置改页面切换: 不再弹窗, 整页显示, 限宽居中 */
 .settings-view { padding-bottom:8px; }
-.settings-title { margin:2px 0 4px; font-size:18px; font-weight:700; letter-spacing:-.01em; }
 #settingsDialog { background:transparent; }
 #settingsDialog .dialog-actions.sticky {
   position:sticky; bottom:0; padding:12px 0 calc(12px + env(safe-area-inset-bottom));
