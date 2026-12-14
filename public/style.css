@@ -663,3 +663,13 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   background:var(--card); color:var(--text);
   box-shadow:0 1px 4px rgba(0,0,0,.1);
 }
+
+/* 顶栏一体: 品牌左 / 页签中 / 操作右, 手机页签整行在下 */
+.topbar { flex-wrap:wrap; row-gap:12px; margin-bottom:20px; }
+.page-nav { margin:0; }
+.top-actions .btn.ghost { min-height:38px; border-radius:8px; }
+@media (max-width:720px) {
+  .page-nav { order:3; width:100%; }
+  .page-nav button { flex:1; }
+  .subtitle { display:none; }
+}
