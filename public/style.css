@@ -576,3 +576,6 @@ label, .field { min-width:0; }
     display:flex; min-height:30px; margin:0 0 -10px -10px; padding-top:4px; padding-bottom:0;
   }
 }
+
+/* 电脑端图表限高: 单卡占满整行时 SVG 不再等比放大到半屏 */
+@media (min-width:861px) { .chart-svg { max-height:240px; } }
