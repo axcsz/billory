@@ -1156,6 +1156,16 @@ for (const id of ["sNewPassword", "sNewPasswordConfirm"]) {
   $(id).addEventListener("input", () => fieldError("sNewPasswordConfirm", "confirmPasswordError", ""));
 }
 $("changePasswordBtn").addEventListener("click", async () => {
+  if (!$("sCurrentPassword").value) {
+    settingsNotice("请输入当前密码。", true);
+    $("sCurrentPassword").focus();
+    return;
+  }
+  if ($("sNewPassword").value.length < 8) {
+    settingsNotice("新密码至少 8 位。", true);
+    $("sNewPassword").focus();
+    return;
+  }
   if ($("sNewPassword").value !== $("sNewPasswordConfirm").value) {
     fieldError("sNewPasswordConfirm", "confirmPasswordError", "两次新密码不一样。");
     return;

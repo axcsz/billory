@@ -855,3 +855,9 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
   #settingsForm > .settings-group { margin-top:0; }
   #settingsForm > .notice, #settingsForm > .dialog-actions.sticky { grid-column:1 / -1; }
 }
+
+@media (min-width:1024px) {
+  #settingsForm > .settings-group:nth-of-type(2) { order:2; }
+  #settingsForm > .settings-group:nth-of-type(3) { order:1; }
+  #settingsForm > .notice, #settingsForm > .dialog-actions.sticky { order:3; }
+}
