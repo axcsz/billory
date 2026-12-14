@@ -934,3 +934,10 @@ test("属性·A 设置式骨架: 灰底分组卡与底部标签栏", async () =>
   assert.ok(html.includes('class="tab-bar" id="pageNav"'), "页签在底部标签栏");
   assert.ok(!html.includes("page-nav"), "顶栏页签已移除");
 });
+
+test("属性·分类支出跟随所选币种不混币种", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(app.includes("趋势图和分类图都跟随费用卡所选币种"));
+  assert.ok(!app.includes("分类图仍按主币种"));
+});

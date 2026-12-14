@@ -174,31 +174,31 @@ function renderStats() {
 
   const catMap = new Map();
   for (const s of active) {
-    if (normalizeCurrency(s.currency) !== primary || !s.monthly_cost) continue;
+    if (normalizeCurrency(s.currency) !== selectedCurrency || !s.monthly_cost) continue;
     const key = s.category || "未分类";
     catMap.set(key, (catMap.get(key) || 0) + s.monthly_cost);
   }
   const allCats = [...catMap.entries()].sort((x, y) => y[1] - x[1]);
   const cats = allCats.slice(0, 8);
-  const showCharts = active.some((s) => normalizeCurrency(s.currency) === primary && s.monthly_cost);
-  // 趋势图跟随费用卡所选币种；分类图仍按主币种
+  const showCharts = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
+  // 趋势图和分类图都跟随费用卡所选币种
   const showTrend = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
   $("categoryWrap").hidden = !showCharts && !showTrend;
   $("categoryCard").hidden = cats.length < 1;
   $("trendCard").hidden = !showTrend;
   $("categoryWrap").classList.toggle("single", cats.length < 1 || !showTrend);
   const currencyLabel = (code) => ({ CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[code]);
-  const primaryLabel = currencyLabel(primary);
+  const selectedLabel = currencyLabel(selectedCurrency);
   $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}）`;
   $("categorySub").textContent = allCats.length > 8
-    ? `各分类每月支出（${primaryLabel}，前 8 个）`
-    : `各分类每月支出（${primaryLabel}）`;
+    ? `各分类每月支出（${selectedLabel}，前 8 个）`
+    : `各分类每月支出（${selectedLabel}）`;
   // 图表数据没变就不重建 SVG（搜索打字时不闪、不费电）
   const signature = JSON.stringify([primary, primaryMonthly, selectedCurrency, shownMonthly, cats,
     active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
   if ((showCharts || showTrend) && signature !== chartSignature) {
     chartSignature = signature;
-    // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算主币种不混币种; 趋势按订阅开始日推算
+    // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算所选币种不混币种; 趋势按订阅开始日推算
     const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--chart-${i})`);
     const W = 520, H = 176, padL = 46, padT = 10, plotH = 128, plotW = W - padL - 16;
     const grid = (max) => [0, 1, 2, 3].map((i) => {
@@ -235,9 +235,9 @@ function renderStats() {
       const bh = Math.max(3, (val / bMax) * plotH);
       const x = padL + slot * i + (slot - barW) / 2, y = padT + plotH - bh;
       const shortName = [...name].length > 5 ? [...name].slice(0, 5).join("") + "…" : name;
-      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, primary))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), primary))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="chart-value">${esc(priceText(val, primary))}</text><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(shortName)}</text></g>`;
+      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, selectedCurrency))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), selectedCurrency))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="chart-value">${esc(priceText(val, selectedCurrency))}</text><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(shortName)}</text></g>`;
     }).join("");
-    $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出，最高是${esc(cats[0][0])} ${esc(priceText(cats[0][1], primary))}">${grid(bMax)}${bars}</svg>`;
+    $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出，最高是${esc(cats[0][0])} ${esc(priceText(cats[0][1], selectedCurrency))}">${grid(bMax)}${bars}</svg>`;
   }
 
 }
