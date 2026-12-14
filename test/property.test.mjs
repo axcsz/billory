@@ -990,3 +990,20 @@ test("属性·样式文件括号配平", async () => {
     .replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
 });
+
+test("属性·fonts.css 引用的分片文件齐全", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/fonts/fonts.css", import.meta.url), "utf8");
+  const refs = [...css.matchAll(/url\(\.?\/?([^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(refs.length > 50, "应有上百个分片引用");
+  for (const ref of refs) {
+    assert.ok(existsSync(new URL("../public/fonts/" + ref, import.meta.url)), "缺字体分片 " + ref);
+  }
+});
+
+test("属性·月均容差只容多出来的天数", () => {
+  assert.equal(periodMonths("2026-02-01", "2026-03-04"), 1); // 31 天制
+  assert.equal(periodMonths("2026-12-14", "2027-01-15"), 1);
+  assert.ok(periodMonths("2026-01-01", "2026-01-29") < 1); // 28 天短周期按比例
+  assert.ok(periodMonths("2026-03-01", "2026-03-29") < 1);
+});

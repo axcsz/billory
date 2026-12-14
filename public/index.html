@@ -47,13 +47,13 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <p class="muted" id="authHint"></p>
       <form id="authForm">
         <label>密码
-          <input type="password" id="authPassword" name="password" autocomplete="current-password" required placeholder="输入密码…">
+          <span class="input-wrap"><input type="password" id="authPassword" name="password" autocomplete="current-password" required placeholder="输入密码…"><button class="btn ghost toggle-secret" type="button" id="authShow">显示</button></span>
         </label>
+        <p class="error" id="authError" role="alert" hidden></p>
         <label id="authConfirmLabel" hidden>再输一遍确认
           <input type="password" id="authPasswordConfirm" name="password_confirm" autocomplete="new-password" minlength="8" placeholder="和上面一样…">
         </label>
         <button class="btn primary block" type="submit" id="authSubmit">登录</button>
-        <p class="error" id="authError" role="alert" hidden></p>
       </form>
     </section>
 
@@ -72,7 +72,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
               <button class="mini-stat warn" type="button" data-stat-filter="soon" aria-pressed="false"><span class="mini-label">7 天内到期</span><strong id="statSoon">—</strong></button>
               <button class="mini-stat danger" type="button" data-stat-filter="expired" aria-pressed="false"><span class="mini-label">已过期</span><strong id="statExpired">—</strong></button>
             </div>
-            <div class="summary-next" id="statNext" hidden></div>
+            <button type="button" class="summary-next" id="statNext" hidden></button>
           </div>
         </div>
         <div class="currency-summary" id="currencySummary" hidden></div>
@@ -120,7 +120,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     </section>
 
   <section id="settingsDialog" class="settings-view" aria-labelledby="settingsTitle" hidden>
-      <h2 id="settingsTitle" class="visually-hidden">设置</h2>
+      <h2 id="settingsTitle" class="settings-title">设置</h2>
     <form id="settingsForm">
             <section class="settings-group"><h3>通知</h3>
       <div class="row2">

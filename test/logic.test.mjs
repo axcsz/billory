@@ -195,7 +195,7 @@ test("validateSubscription 币种存代码，买断同样适用", () => {
   const base = { name: "Netflix", start_date: "2026-12-13", expiry_date: "2027-01-13", cycle_months: 1, price: 15.99 };
   assert.equal(validateSubscription({ ...base, currency: "USD" }, "2026-12-13").value.currency, "USD");
   assert.equal(validateSubscription(base, "2026-12-13").value.currency, "CNY");
-  assert.equal(validateSubscription({ ...base, currency: "₩" }, "2026-12-13").value.currency, "CNY");
+  assert.ok(validateSubscription({ ...base, currency: "₩" }, "2026-12-13").error, "不支持的币种报错不静默改人民币");
   const buyout = validateSubscription(
     { name: "某软件", type: "buyout", start_date: "2026-12-13", price: 49.99, currency: "USD" }, "2026-12-13");
   assert.equal(buyout.value.currency, "USD");

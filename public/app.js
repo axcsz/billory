@@ -1,5 +1,5 @@
 import {
-  CURRENCY_ORDER, normalizeCurrency, priceText, addMonths,
+  CURRENCY_ORDER, CURRENCY_NAMES, normalizeCurrency, priceText, addMonths,
   pickPrimaryCurrency, categorySelection, isExpiryManual, changedFields,
   periodLabel, renewExpiry,
 } from "./logic.js";
@@ -29,7 +29,7 @@ function toast(msg, undo) {
   if (undo) {
     const btn = document.createElement("button");
     btn.type = "button"; btn.textContent = "撤销";
-    btn.addEventListener("click", async () => { el.hidden = true; await undo(); });
+    btn.addEventListener("click", async () => { if (btn.disabled) return; btn.disabled = true; el.hidden = true; await undo(); });
     el.appendChild(btn);
   }
   el.hidden = false;
@@ -171,7 +171,6 @@ function renderStats() {
   const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
   if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
-  const CURRENCY_NAMES = { CNY: "人民币", USD: "美元", HKD: "港币", JPY: "日元", EUR: "欧元", GBP: "英镑", TWD: "台币", KRW: "韩元", SGD: "新加坡元", AUD: "澳元", CAD: "加元" };
   $("statLabel").textContent = `每月支出（${CURRENCY_NAMES[selectedCurrency] || selectedCurrency}）`;
   $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
   const zeroEl = $("zeroNote");
@@ -205,7 +204,7 @@ function renderStats() {
   $("categoryCard").hidden = cats.length < 1;
   $("trendCard").hidden = !showTrend;
   $("categoryWrap").classList.toggle("single", cats.length < 1 || !showTrend);
-  const currencyLabel = (code) => ({ CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" }[code]);
+  const currencyLabel = (code) => CURRENCY_NAMES[code] || code;
   const selectedLabel = currencyLabel(selectedCurrency);
   $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}）`;
   $("categorySub").textContent = allCats.length > 8
@@ -663,6 +662,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("fReminderPanel").hidden) {
+    e.preventDefault();
     $("fReminderPanel").hidden = true;
     $("fReminderBtn").setAttribute("aria-expanded", "false");
     $("fReminderBtn").focus();
@@ -689,11 +689,13 @@ function openEdit(sub = null) {
   $("fPrice").value = sub ? sub.price : "";
   $("fCurrency").value = sub ? normalizeCurrency(sub.currency) : "CNY";
   $("fStart").value = sub ? sub.start_date : today;
+  document.querySelectorAll('#fCycle option[data-temp]').forEach((o) => o.remove());
   const cycleValue = sub ? String(sub.cycle_months) : "1";
   if (![...$("fCycle").options].some((o) => o.value === cycleValue)) {
     const opt = document.createElement("option");
     opt.value = cycleValue;
     opt.textContent = `${cycleValue} 个月`;
+    opt.dataset.temp = "1";
     $("fCycle").appendChild(opt);
   }
   $("fCycle").value = cycleValue;
@@ -760,6 +762,12 @@ $("editDialog").addEventListener("cancel", async (e) => {
   if (await askConfirm("有修改没保存，放弃吗？", "放弃修改", true)) $("editDialog").close();
 });
 
+$("authShow").addEventListener("click", () => {
+  const input = $("authPassword");
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  $("authShow").textContent = show ? "隐藏" : "显示";
+});
 $("addBtn").addEventListener("click", () => openEdit());
 $("homeAddBtn").addEventListener("click", () => openEdit());
 $("statNext").addEventListener("click", () => {
@@ -886,7 +894,7 @@ $("list").addEventListener("click", async (e) => {
       toast(`${sub.name} 已续费，到期日延到 ${shortDate(renewed.expiry_date)}`, async () => {
         try {
           const back = await api(`/api/subscriptions/${sub.id}`, { method: "PUT", body: JSON.stringify({
-            start_date: sub.start_date, expiry_date: sub.expiry_date, expected_updated_at: renewed.updated_at }) });
+            start_date: sub.start_date, expiry_date: sub.expiry_date, anchor_day: sub.anchor_day, expected_updated_at: renewed.updated_at }) });
           upsertLocal(back.subscription); toast("已撤销续费");
         } catch (err) { toast(err.message); }
       });
@@ -911,8 +919,7 @@ $("list").addEventListener("click", async (e) => {
       });
       toast(`已删除「${sub.name}」`, async () => {
         try {
-          const { id, created_at, updated_at, days_left, monthly_cost, ...fields } = sub;
-          const back = await api("/api/subscriptions", { method: "POST", body: JSON.stringify(fields) });
+          const back = await api(`/api/subscriptions/${sub.id}/restore`, { method: "POST", body: "{}" });
           upsertLocal(back.subscription); toast("已恢复");
         } catch (err) { toast(err.message); }
       });
@@ -1180,10 +1187,10 @@ $("importFile").addEventListener("change", async (e) => {
     let data;
     try { data = JSON.parse(await file.text()); }
     catch { throw new Error("这不是备份文件，选之前导出的 JSON。"); }
-    const rows = Array.isArray(data) ? data : data.subscriptions;
+    const rows = Array.isArray(data) ? data : data?.subscriptions;
     if (!Array.isArray(rows)) throw new Error("这不是备份文件，选之前导出的 JSON。");
-    if (!(await askConfirm(`备份里有 ${rows.length} 条，导入吗？和现有重复的会自动跳过。`, "导入"))) return;
-    const result = await api("/api/import", { method: "POST", body: JSON.stringify(data) });
+    if (!(await askConfirm(`备份里有 ${rows.length} 条，导入吗？和现有重复的会自动跳过。`, "导入"))) { e.target.value = ""; return; }
+    const result = await api("/api/import", { method: "POST", body: JSON.stringify({ subscriptions: rows }) });
     const extra = [
       result.duplicates ? `跳过重复 ${result.duplicates} 条` : "",
       result.skipped ? `跳过无效 ${result.skipped} 条` : "",

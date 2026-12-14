@@ -4,11 +4,22 @@
 // 币种存代码，显示换符号；日元 JP¥ 与人民币 ¥ 区分，且不显示小数。不做汇率换算，统计按币种分开算。
 export const CURRENCY_SYMBOLS = { CNY: "¥", USD: "$", EUR: "€", GBP: "£", JPY: "JP¥", HKD: "HK$", TWD: "NT$" };
 export const CURRENCY_ORDER = Object.keys(CURRENCY_SYMBOLS);
+export const CURRENCY_NAMES = { CNY: "人民币", USD: "美元", EUR: "欧元", GBP: "英镑", JPY: "日元", HKD: "港币", TWD: "台币" };
+const CURRENCY_ALIASES = {
+  "¥": "CNY", "￥": "CNY", "元": "CNY", "RMB": "CNY", "人民币": "CNY",
+  "$": "USD", "美元": "USD", "€": "EUR", "欧元": "EUR",
+  "£": "GBP", "英镑": "GBP", "JP¥": "JPY", "円": "JPY", "日元": "JPY",
+  "HK$": "HKD", "港币": "HKD", "NT$": "TWD", "台币": "TWD", "新台币": "TWD",
+};
+export function isSupportedCurrency(c) {
+  const raw = String(c || "").trim();
+  return !raw || !!CURRENCY_SYMBOLS[raw.toUpperCase()] || !!CURRENCY_ALIASES[raw];
+}
 
 export function normalizeCurrency(c) {
-  const raw = String(c || "").trim().toUpperCase();
-  if (CURRENCY_SYMBOLS[raw]) return raw;
-  return { "¥": "CNY", "￥": "CNY", "$": "USD", "€": "EUR", "£": "GBP", "JP¥": "JPY", "HK$": "HKD", "NT$": "TWD" }[String(c || "").trim()] || "CNY";
+  const raw = String(c || "").trim();
+  if (CURRENCY_SYMBOLS[raw.toUpperCase()]) return raw.toUpperCase();
+  return CURRENCY_ALIASES[raw] || "CNY";
 }
 
 export function money(n, currency) {
@@ -45,7 +56,7 @@ export function pickPrimaryCurrency(byCurrency) {
   let primary = "CNY", best = null;
   for (const code of CURRENCY_ORDER) {
     const entry = byCurrency.get(code);
-    if (entry && entry.monthly > 0 && (!best || entry.count > best.count
+    if (entry && entry.count > 0 && (!best || entry.count > best.count
         || (entry.count === best.count && entry.monthly > best.monthly))) {
       primary = code; best = entry;
     }
@@ -103,8 +114,8 @@ export function periodMonths(start, expiry) {
   const next = addMonths(start, whole + 1);
   // 有的会员按 31 天算一个月、有的按实际月份，到期日会差几天：
   // 离整月只差 3 天以内按整月算，不因多 1 天摊薄月均 (xiaobai 定)
+  // 只容差多出来的天数（31 天制比实际月份长）；短周期如 28 天按实际比例算
   if (whole >= 1 && diffDays(anchor, expiry) <= 3) return whole;
-  if (diffDays(expiry, next) <= 3) return whole + 1;
   return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
 }
 // 价格后缀按实际跨度：正好整周期写 /月 /年，手改过的写 /45天

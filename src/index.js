@@ -1,3 +1,6 @@
+import { addMonths, addDays, diffDays, periodMonths, normalizeCurrency, isSupportedCurrency, CURRENCY_SYMBOLS } from "../public/logic.js";
+export { addMonths, addDays, diffDays, periodMonths, normalizeCurrency };
+
 // Billory（订阅账本）：Cloudflare Workers + D1
 // 管理自己 app/软件会员订阅，到期前通过推送渠道提醒续费/关自动续费。
 
@@ -41,7 +44,7 @@ const SCHEMA = [
 // 四步顺序跑一遍（冷 isolate 时每步都是一次 D1 往返，线上实测单个接口约 650ms）；
 // 现在热 isolate 直接跳过，冷 isolate 只查一次标记，标记对上就不再跑迁移。
 // 以后改表结构时把版本号 +1，老库会自动补跑下面的迁移。
-const SCHEMA_VERSION = "2";
+const SCHEMA_VERSION = "3";
 // 一个部署只有一个数据库、改结构必然重新部署（新 isolate），所以热 isolate 用布尔标记
 // 直接跳过，连版本标记都不查（env.DB 对象在请求间不保证是同一个，按它缓存靠不住）。
 let schemaReady = false;
@@ -67,6 +70,8 @@ async function ensureSchema(env) {
   await addColumn("ALTER TABLE subscriptions ADD COLUMN type TEXT NOT NULL DEFAULT 'subscription'");
   // anchor_day：续费锚点日。1月31日月付续到2月28日后，锚点仍记 31，下次回到 3月31日不漂移
   await addColumn("ALTER TABLE subscriptions ADD COLUMN anchor_day INTEGER NOT NULL DEFAULT 0");
+  // 软删除：删错可撤销恢复原条目（提醒记录/历史不断档），30 天后真删
+  await addColumn("ALTER TABLE subscriptions ADD COLUMN deleted_at INTEGER");
   // reminder_log 占位确认：claimed_at/sent 让崩溃后未确认的占位能被回收重发
   await addColumn("ALTER TABLE reminder_log ADD COLUMN claimed_at INTEGER NOT NULL DEFAULT 0");
   await addColumn("ALTER TABLE reminder_log ADD COLUMN sent INTEGER NOT NULL DEFAULT 1");
@@ -92,7 +97,7 @@ async function ensureSchema(env) {
   // 写完成标记前核对必需列齐全，缺列就不写标记、下次请求重试迁移
   const cols = await env.DB.prepare("PRAGMA table_info(subscriptions)").all();
   const names = new Set(cols.results.map((c) => c.name));
-  for (const required of ["icon_domain", "type", "anchor_day"]) {
+  for (const required of ["icon_domain", "type", "anchor_day", "deleted_at"]) {
     if (!names.has(required)) throw new Error(`数据库迁移未完成：subscriptions 缺 ${required} 列`);
   }
   await env.DB.prepare(
@@ -171,7 +176,10 @@ async function fetchAppStoreIcon(name) {
     } catch { return ""; }
   }));
   for (const iconUrl of searches) {
-    if (!iconUrl) continue;
+    // 图片地址由上游 JSON 决定，只认苹果图片域名，防被指向别处
+    let host = "";
+    try { host = new URL(iconUrl).hostname; } catch { continue; }
+    if (!host.endsWith(".mzstatic.com")) continue;
     try {
       const img = await fetch(iconUrl, { cf: { cacheTtl: 604800, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
       if (!img.ok) continue;
@@ -239,47 +247,6 @@ export function isNotifyTimeDue(now, tz, notifyTime) {
   const start = h * 60 + min;
   // 跨午夜取模：23:55 的窗口是 23:55–00:55，不被午夜截成 5 分钟
   return ((cur - start + 1440) % 1440) < 60;
-}
-
-export function diffDays(fromStr, toStr) {
-  const a = parseDate(fromStr), b = parseDate(toStr);
-  if (!a || !b) return NaN;
-  return Math.round((b - a) / 86400000);
-}
-
-// anchorDay 是续费锚点日（1–31）：1月31日续到2月28日后，下次按锚点回到3月31日，不逐月漂移
-export function addMonths(dateStr, months, anchorDay = 0) {
-  const d = parseDate(dateStr);
-  if (!d) return null;
-  const day = anchorDay >= 1 && anchorDay <= 31 ? anchorDay : d.getUTCDate();
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() + months);
-  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
-  d.setUTCDate(Math.min(day, lastDay));
-  return formatDate(d);
-}
-
-// 实际跨度折算成月数（与 public/logic.js 同款）：整月整年为整数，手改到期日按天比例。
-// 时长选择只是定位到期日的快捷方式，月均价按开始日到到期日算 (xiaobai 定)。
-export function addDays(dateStr, days) {
-  const d = parseDate(dateStr);
-  if (!d) return null;
-  d.setUTCDate(d.getUTCDate() + days);
-  return formatDate(d);
-}
-export function periodMonths(start, expiry) {
-  if (!parseDate(start) || !parseDate(expiry) || expiry <= start) return 0;
-  const [sy, sm] = start.split("-").map(Number);
-  const [ey, em] = expiry.split("-").map(Number);
-  let whole = (ey - sy) * 12 + (em - sm);
-  let anchor = addMonths(start, whole);
-  if (anchor > expiry) { whole -= 1; anchor = addMonths(start, whole); }
-  const next = addMonths(start, whole + 1);
-  // 有的会员按 31 天算一个月、有的按实际月份，到期日会差几天：
-  // 离整月只差 3 天以内按整月算，不因多 1 天摊薄月均 (xiaobai 定)
-  if (whole >= 1 && diffDays(anchor, expiry) <= 3) return whole;
-  if (diffDays(expiry, next) <= 3) return whole + 1;
-  return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
 }
 
 export function parseReminderDays(str) {
@@ -498,23 +465,8 @@ async function isAuthed(env, request) {
   return !!row && row.expires_at > Date.now();
 }
 
-// ---------- 币种 ----------
-// 存币种代码，显示时换符号；日元用 JP¥ 与人民币 ¥ 区分。只支持主流 7 种，不做汇率换算。
-export const CURRENCIES = {
-  CNY: "¥", USD: "$", EUR: "€", GBP: "£", JPY: "JP¥", HKD: "HK$", TWD: "NT$",
-};
-const CURRENCY_ALIASES = {
-  "¥": "CNY", "￥": "CNY", "元": "CNY", "RMB": "CNY", "人民币": "CNY",
-  "$": "USD", "美元": "USD", "€": "EUR", "欧元": "EUR",
-  "£": "GBP", "英镑": "GBP", "JP¥": "JPY", "円": "JPY", "日元": "JPY",
-  "HK$": "HKD", "港币": "HKD", "NT$": "TWD", "台币": "TWD", "新台币": "TWD",
-};
-// 归一化成白名单代码：认代码和旧符号/中文名；空或不认识的一律归人民币（导入旧备份不丢条目，金额保留可再编辑改币种）
-export function normalizeCurrency(input) {
-  const raw = String(input || "").trim();
-  if (CURRENCIES[raw.toUpperCase()]) return raw.toUpperCase();
-  return CURRENCY_ALIASES[raw] || "CNY";
-}
+// ---------- 币种（与前端共用 public/logic.js 一份） ----------
+export const CURRENCIES = CURRENCY_SYMBOLS;
 
 // 带币种符号的金额，如 ¥30、$15.99、JP¥1,280（日元不显示小数）
 export function formatPrice(currency, amount) {
@@ -607,6 +559,7 @@ export function validateSubscription(input, today) {
     }
   }
   const cycle = cycleRaw;
+  if (!isSupportedCurrency(input.currency)) return { error: "币种不支持，只支持人民币/美元/欧元/英镑/日元/港币/台币" };
   const currency = normalizeCurrency(input.currency);
   const { price, error: priceError } = parsePrice(input.price, currency);
   if (priceError) return { error: priceError };
@@ -659,8 +612,9 @@ export function validateSubscription(input, today) {
 
 export function presentSubscription(row, today) {
   const buyout = row.type === "buyout";
+  const { deleted_at, ...rest } = row;
   return {
-    ...row,
+    ...rest,
     currency: normalizeCurrency(row.currency),
     type: buyout ? "buyout" : "subscription",
     auto_renew: !!row.auto_renew,
@@ -869,7 +823,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   await ensureSchema(env);
   const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai", now);
   const selectSubs = () => env.DB.prepare(
-    "SELECT * FROM subscriptions WHERE status = 'active' AND type = 'subscription' ORDER BY expiry_date ASC"
+    "SELECT * FROM subscriptions WHERE deleted_at IS NULL AND status = 'active' AND type = 'subscription' ORDER BY expiry_date ASC"
   ).all();
   let config, results;
   if (scheduled) {
@@ -1075,7 +1029,7 @@ async function handleApi(request, env, url) {
     const [authed, { results }] = await Promise.all([
       isAuthed(env, request),
       env.DB.prepare(
-        "SELECT * FROM subscriptions ORDER BY (status = 'cancelled'), (type = 'buyout'), expiry_date ASC, id ASC"
+        "SELECT * FROM subscriptions WHERE deleted_at IS NULL ORDER BY (status = 'cancelled'), (type = 'buyout'), expiry_date ASC, id ASC"
       ).all(),
     ]);
     if (!authed) return fail("请先登录", 401);
@@ -1086,7 +1040,7 @@ async function handleApi(request, env, url) {
     if (!sessionToken(request)) return fail("请先登录", 401);
     const [authed, { results }] = await Promise.all([
       isAuthed(env, request),
-      env.DB.prepare("SELECT * FROM subscriptions ORDER BY expiry_date ASC").all(),
+      env.DB.prepare("SELECT * FROM subscriptions WHERE deleted_at IS NULL ORDER BY expiry_date ASC").all(),
     ]);
     if (!authed) return fail("请先登录", 401);
     return json({ ok: true, exported_at: new Date().toISOString(), subscriptions: results.map((r) => ({ ...r, currency: normalizeCurrency(r.currency) })) });
@@ -1160,29 +1114,34 @@ async function handleApi(request, env, url) {
     return json({ ok: true, subscription: presentSubscription(results[0], today) }, 201);
   }
 
-  const subMatch = /^\/api\/subscriptions\/(\d+)(\/renew)?$/.exec(path);
+  const subMatch = /^\/api\/subscriptions\/(\d+)(\/renew|\/restore)?$/.exec(path);
   if (subMatch) {
     const id = +subMatch[1];
     // 乐观锁：前端带上它看到的 updated_at，期间别处改过就 409，不静默覆盖/多延一个月。
     // 没带（旧页面/脚本）保持原行为。冲突时再查一次区分「已被删」和「被改过」。
     const expected = Number.isInteger(body.expected_updated_at) ? body.expected_updated_at : null;
     const conflictOr404 = async () => {
-      const still = await env.DB.prepare("SELECT id FROM subscriptions WHERE id = ?").bind(id).first();
+      const still = await env.DB.prepare("SELECT id FROM subscriptions WHERE id = ? AND deleted_at IS NULL").bind(id).first();
       return still
         ? fail("这条刚在别处被改过，已刷新，确认后再操作", 409)
         : fail("订阅不存在", 404);
     };
     if (method === "DELETE" && !subMatch[2]) {
-      const [deleted] = await env.DB.batch([
-        expected === null
-          ? env.DB.prepare("DELETE FROM subscriptions WHERE id = ? RETURNING id").bind(id)
-          : env.DB.prepare("DELETE FROM subscriptions WHERE id = ? AND updated_at = ? RETURNING id").bind(id, expected),
-        env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ? AND NOT EXISTS (SELECT 1 FROM subscriptions WHERE id = ?)").bind(id, id),
-      ]);
+      const now = Date.now();
+      const deleted = expected === null
+        ? await env.DB.prepare("UPDATE subscriptions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING id").bind(now, id).all()
+        : await env.DB.prepare("UPDATE subscriptions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ? RETURNING id").bind(now, id, expected).all();
       if (!deleted.results.length) return conflictOr404();
       return json({ ok: true });
     }
-    const existing = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ?").bind(id).first();
+    if (subMatch[2] === "/restore" && method === "POST") {
+      const restored = await env.DB.prepare(
+        "UPDATE subscriptions SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL RETURNING *"
+      ).bind(Date.now(), id).all();
+      if (!restored.results.length) return fail("订阅不存在", 404);
+      return json({ ok: true, subscription: presentSubscription(restored.results[0], today) });
+    }
+    const existing = await env.DB.prepare("SELECT * FROM subscriptions WHERE id = ? AND deleted_at IS NULL").bind(id).first();
     if (!existing) return fail("订阅不存在", 404);
 
     if (subMatch[2] === "/renew" && method === "POST") {
@@ -1378,7 +1337,7 @@ async function handleApi(request, env, url) {
 
 async function runImport(env, list, today) {
     const { results: existing } = await env.DB.prepare(
-      "SELECT name, start_date, expiry_date, price, currency, cycle_months, status, type FROM subscriptions"
+      "SELECT name, start_date, expiry_date, price, currency, cycle_months, status, type FROM subscriptions WHERE deleted_at IS NULL"
     ).all();
     const keyOf = (v) => [v.name, v.start_date, v.expiry_date, v.price, normalizeCurrency(v.currency), v.cycle_months, v.status, v.type || "subscription"].join("|");
     // 按出现次数比对，不按「见过没有」：备份里同键有 N 条、库里已有 M 条，只补 N-M 条。
