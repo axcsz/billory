@@ -520,3 +520,57 @@ html[data-layout="compact"] .item-actions .btn { min-height:36px; padding:5px 13
   label input, label select, .field input, .toolbar input, .btn, .tabs button,
   .item, .theme-option, .seg button, .mini-stat, .currency-pill { transition-duration:.01ms; }
 }
+
+/* ---- 设置弹窗: 分组内嵌列表, 像系统设置 ---- */
+#settingsDialog { background:color-mix(in srgb, var(--bg) 55%, var(--card)); }
+#settingsDialog .settings-group {
+  margin:18px 0 0; padding:14px 18px 16px;
+  background:var(--card); border:1px solid var(--border); border-radius:12px;
+}
+#settingsDialog .settings-group > h3 {
+  padding:0 0 2px; border-bottom:none;
+  font-size:12.5px; letter-spacing:.07em;
+}
+#settingsDialog label, #settingsDialog .field { margin:12px 0 0; }
+#settingsDialog label input, #settingsDialog label select, #settingsDialog .field input {
+  background:color-mix(in srgb, var(--bg) 45%, var(--card));
+  border-color:var(--border);
+}
+#settingsDialog label input:focus, #settingsDialog label select:focus, #settingsDialog .field input:focus {
+  border-color:var(--primary);
+  background:color-mix(in srgb, var(--primary) 4%, var(--card));
+}
+#settingsDialog .field { position:relative; }
+#settingsDialog .field:has(.toggle-secret) input { padding-right:66px; }
+#settingsDialog .btn.toggle-secret {
+  position:absolute; right:5px; top:32px; margin:0;
+  min-height:34px; padding:4px 10px; font-size:13px; color:var(--accent-text); font-weight:600;
+}
+#settingsDialog .btn.clear-secret {
+  margin:4px 0 0 -10px; min-height:34px; font-size:13px;
+}
+#settingsDialog .muted.small { margin:14px 0 0; font-size:12.5px; line-height:1.65; }
+#settingsDialog .dialog-actions.left {
+  flex-direction:column; align-items:stretch; gap:0; margin-top:14px;
+  border-top:1px solid var(--border);
+}
+#settingsDialog .dialog-actions.left .btn {
+  justify-content:flex-start; min-height:48px; padding:10px 2px;
+  border:none; border-bottom:1px solid var(--border); border-radius:0;
+  background:transparent; font-size:14.5px; text-align:left;
+}
+#settingsDialog .dialog-actions.left .btn:last-child { border-bottom:none; }
+@media (hover:hover) {
+  #settingsDialog .dialog-actions.left .btn:hover {
+    border-color:var(--border); color:var(--accent-text);
+    background:color-mix(in srgb, var(--text) 3%, transparent);
+  }
+}
+#settingsDialog .dialog-actions.sticky {
+  background:color-mix(in srgb, var(--bg) 55%, var(--card));
+}
+#settingsDialog .notice { margin:16px 2px 0; }
+@media (max-width:560px) {
+  #settingsDialog .settings-group { padding:12px 14px 14px; }
+  #settingsDialog .dialog-actions.left .btn { font-size:14px; }
+}
