@@ -624,3 +624,10 @@ label, .field { min-width:0; }
 
 /* 卡片信息行只占一行，过长省略，不再把自动续费中拆到第二行 */
 .item-meta { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* 信息行和进度条整行宽(与名字左对齐), 价格再宽也不挤它们 */
+.item-meta, .progress-row { margin-left:57px; }
+.item-meta { margin-top:2px; }
+.progress-row { margin-top:9px; }
+html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-row { margin-left:51px; }
+@media (max-width:640px) { .item-meta, .progress-row { margin-left:53px; } }

@@ -290,10 +290,10 @@ function renderList() {
           ${avatar(s)}
           <div class="item-main">
             <h3 class="item-name">${esc(s.name)} ${daysBadge(s)}</h3>
-            <div class="item-meta">${meta}</div>
           </div>
           ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>买断</small></div>` : ""}
         </div>
+        <div class="item-meta">${meta}</div>
         <div class="item-actions">
           <button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
           <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
@@ -305,7 +305,7 @@ function renderList() {
       : s.days_left <= 7 ? "soon" : "";
     const meta = [
       `<span class="expiry">到期 ${esc(shortDate(s.expiry_date))}</span>`,
-      [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
+      [s.category ? esc(s.category) : "", s.auto_renew ? "自动续费中" : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join("·"),
     ].filter(Boolean).join(" · ");
     const pct = cycleProgress(s);
     return `
@@ -314,12 +314,12 @@ function renderList() {
           ${avatar(s)}
           <div class="item-main">
             <h3 class="item-name">${esc(s.name)} ${daysBadge(s)}</h3>
-            <div class="item-meta">${meta}</div>
-            <div class="progress-row">
-              <div class="progress" role="progressbar" aria-label="本周期已用 ${pct}%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="transform:scaleX(${pct / 100})"></span></div>
-            </div>
           </div>
           ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>/${esc(cycleLabel(s.cycle_months))}</small></div>` : ""}
+        </div>
+        <div class="item-meta">${meta}</div>
+        <div class="progress-row">
+          <div class="progress" role="progressbar" aria-label="本周期已用 ${pct}%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="transform:scaleX(${pct / 100})"></span></div>
         </div>
         <div class="item-actions">
           ${s.status === "active"
