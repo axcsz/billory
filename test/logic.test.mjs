@@ -125,7 +125,7 @@ test("买断不计入月均花费，days_left 为 null", () => {
   assert.equal(buyout.monthly_cost, 0);
   assert.equal(buyout.days_left, null);
   const sub = presentSubscription(
-    { name: "y", price: 120, cycle_months: 12, expiry_date: "2026-12-20", auto_renew: 1 }, "2026-12-13");
+    { name: "y", price: 120, cycle_months: 12, start_date: "2025-12-20", expiry_date: "2026-12-20", auto_renew: 1 }, "2026-12-13");
   assert.equal(sub.type, "subscription");
   assert.equal(sub.monthly_cost, 10);
   assert.equal(sub.days_left, 7);
@@ -351,18 +351,24 @@ test("续费顺延并更新开始日：未过期从原到期日起、已过期�
   const { env, cookie } = await setupEnv();
   const today = todayInTimezone();
   const future = await addSub(env, cookie, {
-    name: "月付", start_date: addDays(today, -330), expiry_date: addDays(today, 10), cycle_months: 1,
+    name: "月付", start_date: addDays(addMonths(addDays(today, 10), -1), 0), expiry_date: addDays(today, 10), cycle_months: 1,
   });
   const r1 = await call(env, `/api/subscriptions/${future.id}/renew`, { method: "POST", cookie, body: {} });
   assert.equal(r1.data.subscription.start_date, addDays(today, 10)); // 本周期起点 = 原到期日，进度条归零
   assert.equal(r1.data.subscription.expiry_date, addMonths(addDays(today, 10), 1));
 
   const expired = await addSub(env, cookie, {
-    name: "过期月付", start_date: addDays(today, -60), expiry_date: addDays(today, -5), cycle_months: 1,
+    name: "过期月付", start_date: addMonths(addDays(today, -5), -1), expiry_date: addDays(today, -5), cycle_months: 1,
   });
   const r2 = await call(env, `/api/subscriptions/${expired.id}/renew`, { method: "POST", cookie, body: {} });
   assert.equal(r2.data.subscription.start_date, today);
   assert.equal(r2.data.subscription.expiry_date, addMonths(today, 1));
+
+  const manual = await addSub(env, cookie, {
+    name: "45天", start_date: addDays(today, -35), expiry_date: addDays(today, 10), cycle_months: 1,
+  });
+  const rManual = await call(env, `/api/subscriptions/${manual.id}/renew`, { method: "POST", cookie, body: {} });
+  assert.equal(rManual.data.subscription.expiry_date, addDays(today, 55)); // 按实际 45 天跨度顺延
 
   const buyout = await addSub(env, cookie, { name: "买断的", type: "buyout", start_date: today, price: 128 });
   const r3 = await call(env, `/api/subscriptions/${buyout.id}/renew`, { method: "POST", cookie, body: {} });
@@ -947,4 +953,19 @@ test("定时触发没到推送时间不发且不占位，到点才发；手动�
     const due = await runReminders(env, { scheduled: true, now: new Date(`${today}T12:30:00Z`) });
     assert.equal(due.sent, 1);
   } finally { restore(); }
+});
+
+test("月均按开始日到到期日的实际跨度算，时长只是定位到期日", () => {
+  // 选了 1 个月但到期日手改成 2 个月后：月均按 2 个月摊
+  const manual = presentSubscription(
+    { name: "m", price: 60, cycle_months: 1, start_date: "2026-12-14", expiry_date: "2027-02-14", auto_renew: 0 }, "2026-12-14");
+  assert.equal(manual.monthly_cost, 30);
+  // 45 天跨度：1 个月 + 14/31 个月
+  const span45 = presentSubscription(
+    { name: "n", price: 45, cycle_months: 1, start_date: "2026-12-14", expiry_date: "2027-01-28", auto_renew: 0 }, "2026-12-14");
+  assert.equal(span45.monthly_cost, +(45 / (1 + 14 / 31)).toFixed(2));
+  // 正好整年和旧算法一致
+  const year = presentSubscription(
+    { name: "y", price: 43.05, cycle_months: 12, start_date: "2026-02-21", expiry_date: "2027-02-21", auto_renew: 0 }, "2026-12-14");
+  assert.equal(year.monthly_cost, +(43.05 / 12).toFixed(2));
 });

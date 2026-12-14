@@ -63,7 +63,15 @@ export function categorySelection(category, categories) {
 // 到期日是不是手改过的：等于开始日+时长的是自动算的（改时长继续联动），否则锁定不覆盖。
 export function isExpiryManual(sub) {
   if (!sub || sub.type === "buyout" || !sub.expiry_date) return false;
-  return sub.expiry_date !== addMonths(sub.start_date, sub.cycle_months, sub.anchor_day || 0);
+  // 自动算的到期日等于开始日+时长；月末锚点版（2月28日->3月31日，锚点31大于开始日）
+  // 也算自动。只看锚点版会把手改的 11月9日->12月24日误判成整月
+  if (sub.expiry_date === addMonths(sub.start_date, sub.cycle_months)) return false;
+  const anchor = sub.anchor_day || 0;
+  const [y, m, d] = sub.start_date.split("-").map(Number);
+  const startIsMonthEnd = d === new Date(Date.UTC(y, m, 0)).getUTCDate();
+  if (anchor >= 29 && startIsMonthEnd
+      && sub.expiry_date === addMonths(sub.start_date, sub.cycle_months, anchor)) return false;
+  return true;
 }
 
 // 编辑保存只发改过的字段：和打开弹窗时的原记录逐字段比，避免整表覆盖别处的新改动。
@@ -73,4 +81,40 @@ export function changedFields(original, current) {
     if (original[key] !== current[key]) out[key] = current[key];
   }
   return out;
+}
+
+// 实际跨度折算成月数：整月整年正好是整数，手改到期日的按天比例折算。
+// 时长选择只是定位到期日的快捷方式，月均价按开始日到到期日算 (xiaobai 定)。
+export function addDays(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+export function diffDays(fromStr, toStr) {
+  return Math.round((Date.parse(toStr) - Date.parse(fromStr)) / 86400000);
+}
+export function periodMonths(start, expiry) {
+  if (!start || !expiry || expiry <= start) return 0;
+  const [sy, sm] = start.split("-").map(Number);
+  const [ey, em] = expiry.split("-").map(Number);
+  let whole = (ey - sy) * 12 + (em - sm);
+  let anchor = addMonths(start, whole);
+  if (anchor > expiry) { whole -= 1; anchor = addMonths(start, whole); }
+  const next = addMonths(start, whole + 1);
+  return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
+}
+// 价格后缀按实际跨度：正好整周期写 /月 /年，手改过的写 /45天
+export function periodLabel(sub) {
+  if (!sub || !sub.expiry_date) return cycleLabel(sub?.cycle_months);
+  if (!isExpiryManual(sub)) return cycleLabel(sub.cycle_months);
+  const days = diffDays(sub.start_date, sub.expiry_date);
+  return days > 0 ? `${days}天` : cycleLabel(sub.cycle_months);
+}
+// 续费顺延一个实际跨度：整周期按月加（保锚点），手改跨度按天加
+export function renewExpiry(sub, today) {
+  const base = sub.days_left < 0 ? today : sub.expiry_date;
+  if (!isExpiryManual(sub)) {
+    return addMonths(base, sub.cycle_months, sub.days_left < 0 ? 0 : (sub.anchor_day || 0));
+  }
+  return addDays(base, Math.max(1, diffDays(sub.start_date, sub.expiry_date)));
 }

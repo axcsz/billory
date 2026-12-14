@@ -259,6 +259,25 @@ export function addMonths(dateStr, months, anchorDay = 0) {
   return formatDate(d);
 }
 
+// 实际跨度折算成月数（与 public/logic.js 同款）：整月整年为整数，手改到期日按天比例。
+// 时长选择只是定位到期日的快捷方式，月均价按开始日到到期日算 (xiaobai 定)。
+export function addDays(dateStr, days) {
+  const d = parseDate(dateStr);
+  if (!d) return null;
+  d.setUTCDate(d.getUTCDate() + days);
+  return formatDate(d);
+}
+export function periodMonths(start, expiry) {
+  if (!parseDate(start) || !parseDate(expiry) || expiry <= start) return 0;
+  const [sy, sm] = start.split("-").map(Number);
+  const [ey, em] = expiry.split("-").map(Number);
+  let whole = (ey - sy) * 12 + (em - sm);
+  let anchor = addMonths(start, whole);
+  if (anchor > expiry) { whole -= 1; anchor = addMonths(start, whole); }
+  const next = addMonths(start, whole + 1);
+  return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
+}
+
 export function parseReminderDays(str) {
   const days = String(str ?? "7,3,1,0")
     .split(/[,，\s]+/).map((s) => parseInt(s, 10))
@@ -645,7 +664,11 @@ export function presentSubscription(row, today) {
     // days_left 给 null，月均花费不计入（一次性支出摊进月费会误导）
     expiry_date: buyout ? null : row.expiry_date,
     days_left: buyout ? null : diffDays(today, row.expiry_date),
-    monthly_cost: buyout ? 0 : (row.cycle_months > 0 ? +(row.price / row.cycle_months).toFixed(2) : row.price),
+    // 月均按开始日到到期日的实际跨度算，时长选择只是定位到期日
+    monthly_cost: buyout ? 0 : (() => {
+      const months = periodMonths(row.start_date, row.expiry_date);
+      return months > 0 ? +(row.price / months).toFixed(2) : row.price;
+    })(),
   };
 }
 
@@ -1172,7 +1195,15 @@ async function handleApi(request, env, url) {
       // 未过期顺延保留原锚点防月末漂移；已过期从今天重新起算，锚点也按今天重定
       const anchor = expired ? Number(today.slice(8, 10))
         : existing.anchor_day || Number(existing.expiry_date.slice(8, 10));
-      const newExpiry = addMonths(base, months, anchor);
+      const spanDays = diffDays(existing.start_date, existing.expiry_date);
+      const [sy, sm, sd] = existing.start_date.split("-").map(Number);
+      const startIsMonthEnd = sd === new Date(Date.UTC(sy, sm, 0)).getUTCDate();
+      const manualSpan = existing.expiry_date !== addMonths(existing.start_date, existing.cycle_months)
+        && !((existing.anchor_day || 0) >= 29 && startIsMonthEnd
+          && existing.expiry_date === addMonths(existing.start_date, existing.cycle_months, existing.anchor_day));
+      const newExpiry = body.cycle_months === undefined && manualSpan && spanDays > 0
+        ? addDays(base, spanDays)
+        : addMonths(base, months, anchor);
       if (!newExpiry || Number(newExpiry.slice(0, 4)) > 2100) return fail("到期日太远了");
       // 续费价格走和添加/编辑同款校验：负数/非数字/超大都拒绝
       let price = existing.price;

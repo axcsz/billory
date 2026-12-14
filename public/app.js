@@ -1,6 +1,7 @@
 import {
-  CURRENCY_ORDER, normalizeCurrency, priceText, cycleLabel, addMonths,
+  CURRENCY_ORDER, normalizeCurrency, priceText, addMonths,
   pickPrimaryCurrency, categorySelection, isExpiryManual, changedFields,
+  periodLabel, renewExpiry,
 } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
@@ -320,7 +321,7 @@ function renderList() {
           <div class="item-main">
             <h3 class="item-name">${esc(s.name)} ${daysBadge(s)}</h3>
           </div>
-          ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>/${esc(cycleLabel(s.cycle_months))}</small></div>` : ""}
+          ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>/${esc(periodLabel(s))}</small></div>` : ""}
         </div>
         <div class="item-meta">${meta}</div>
         <div class="progress-row">
@@ -852,9 +853,8 @@ $("list").addEventListener("click", async (e) => {
     if (btn.dataset.action === "edit") {
       openEdit(sub);
     } else if (btn.dataset.action === "renew") {
-      const base = sub.days_left < 0 ? today : sub.expiry_date;
-      const next = addMonths(base, sub.cycle_months, sub.days_left < 0 ? 0 : (sub.anchor_day || 0));
-      if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${cycleLabel(sub.cycle_months)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return;
+      const next = renewExpiry(sub, today);
+      if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${periodLabel(sub)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return;
       const data = await api(`/api/subscriptions/${sub.id}/renew`, {
         method: "POST",
         body: JSON.stringify({ expected_updated_at: sub.updated_at }),

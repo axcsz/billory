@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import worker, {
   addMonths, diffDays, formatDate, formatPrice, hashPassword, isNotifyTimeDue,
   normalizeCurrency, normalizeIconDomain, normalizeNotifyTime, parseDate,
-  parseReminderDays, pickAppStoreIcon, presentSubscription, reminderDue,
+  parseReminderDays, periodMonths, pickAppStoreIcon, presentSubscription, reminderDue,
   resetSchemaCacheForTests, runReminders, sendNotification, todayInTimezone, validateSubscription,
   verifyPassword,
 } from "../src/index.js";
@@ -292,7 +292,8 @@ test("属性·presentSubscription 月均与剩余天数恒对得上", () => {
     const { value } = validateSubscription({ ...randomValidSub(today), type: "subscription" }, today);
     const shown = presentSubscription({ ...value, id: int(1, 9999) }, today);
     assert.equal(shown.days_left, diffDays(today, value.expiry_date));
-    assert.equal(shown.monthly_cost, +(value.price / value.cycle_months).toFixed(2));
+    const months = periodMonths(value.start_date, value.expiry_date);
+    assert.equal(shown.monthly_cost, months > 0 ? +(value.price / months).toFixed(2) : value.price);
     assert.equal(shown.auto_renew, !!value.auto_renew);
   }
 });
@@ -434,7 +435,14 @@ test("属性·续费恒从 max(今天,原到期日) 顺延且开始日同步，�
     const { data } = await call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} });
     const base = expiry >= today ? expiry : today;
     assert.equal(data.subscription.start_date, base);
-    assert.equal(data.subscription.expiry_date, addMonths(base, cycle));
+    // 顺延一个实际跨度：整周期按月、手改跨度按天（生成器跨度为 cycle*30 天）
+    const [csy, csm, csd] = created.start_date.split("-").map(Number);
+    const manualSpan = expiry !== addMonths(created.start_date, cycle)
+      && !((created.anchor_day || 0) >= 29 && csd === new Date(Date.UTC(csy, csm, 0)).getUTCDate()
+        && expiry === addMonths(created.start_date, cycle, created.anchor_day));
+    const renewAnchor = expiry >= today ? (created.anchor_day || 0) : Number(today.slice(8, 10));
+    assert.equal(data.subscription.expiry_date,
+      manualSpan ? addDaysStr(base, cycle * 30) : addMonths(base, cycle, renewAnchor));
     assert.equal(data.subscription.status, "active");
   }
   const buyout = (await call(env, "/api/subscriptions", {
