@@ -131,7 +131,7 @@ function avatar(sub) {
   const [bg, fg] = AVATAR_COLORS[hash % AVATAR_COLORS.length];
   const initial = esc([...sub.name][0] || "?");
   const domain = iconDomainFor(sub);
-  const img = `<img class="avatar-img" src="/api/icon?v=2&name=${encodeURIComponent(sub.name)}&domain=${encodeURIComponent(domain)}" alt="" width="46" height="46" loading="lazy" decoding="async">`;
+  const img = `<img class="avatar-img" src="/api/icon?v=3&name=${encodeURIComponent(sub.name)}&domain=${encodeURIComponent(domain)}" alt="" width="46" height="46" loading="lazy" decoding="async">`;
   return `<div class="avatar" style="--avatar-bg:${bg};--avatar-fg:${fg}" aria-hidden="true"><span>${initial}</span>${img}</div>`;
 }
 

@@ -1063,8 +1063,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/icon" && method === "GET") {
     // 图标顺序：先按名字查苹果 App Store 官方图标，查不到再取官网 favicon；都由服务端代取并缓存
     const name = String(url.searchParams.get("name") || "").trim().slice(0, 100);
-    // 1Password 商店搜索会匹配到不对的图标, 直接用官网图标
-    if (name && !/1password/i.test(name)) {
+    if (name) {
       const fromStore = await fetchAppStoreIcon(name);
       if (fromStore) return fromStore;
     }
