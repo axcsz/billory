@@ -958,3 +958,11 @@ test("属性·电脑端内容收窄不拉满屏", async () => {
   assert.ok(css.includes("max-width: 880px"), "桌面最宽 880");
   assert.ok(!css.includes("max-width: 1160px") && !css.includes("max-width: 1220px"), "不再拉到 1160/1220");
 });
+
+test("属性·币种只靠汇总行切换没有下拉", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(!html.includes("currencySelect") && !app.includes("currencySelect"));
+  assert.ok(app.includes('closest("[data-currency]")'), "点汇总行切换");
+});

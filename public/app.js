@@ -162,12 +162,6 @@ function renderStats() {
   const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
   const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
   if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
-  const currencyOptions = (allCurrencies.length ? allCurrencies : [primary]).join(",");
-  if ($("currencySelect").dataset.options !== currencyOptions) {
-    $("currencySelect").dataset.options = currencyOptions;
-    $("currencySelect").innerHTML = currencyOptions.split(",").map((code) => `<option value="${code}">${code}</option>`).join("");
-  }
-  $("currencySelect").value = selectedCurrency;
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
   $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
@@ -1238,7 +1232,6 @@ markActive();
 $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
 
-$("currencySelect").addEventListener("change", (e) => { selectedCurrency = e.target.value; renderStats(); });
 $("currencySummary").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-currency]");
   if (btn) { selectedCurrency = btn.dataset.currency; renderStats(); }

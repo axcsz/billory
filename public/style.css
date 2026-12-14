@@ -65,8 +65,7 @@ button:focus-visible, .btn:focus-visible, .tabs button:focus-visible,
 }
 .btn.primary:focus-visible { background: var(--primary-hover); }
 .btn.urgent:focus-visible { background: var(--danger-solid); filter: brightness(1.08); }
-label input:focus, label select:focus, .field input:focus, .toolbar input:focus,
-.currency-pill:focus {
+label input:focus, label select:focus, .field input:focus, .toolbar input:focus {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 4%, var(--card));
 }
@@ -215,16 +214,8 @@ label.check input {
 @media (max-width:860px) { .summary-main { grid-template-columns:1fr; } }
 .summary-hero { display:flex; flex-direction:column; min-width:0; }
 .stat-label { font-size:12.5px; font-weight:600; letter-spacing:.06em; color:var(--muted); }
-.hero-amount { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; min-height:42px; }
+.hero-amount { display:flex; align-items:center; gap:16px; width:100%; min-height:42px; }
 .hero-num { font-size:31px; font-weight:700; line-height:1.15; letter-spacing:-.02em; overflow-wrap:anywhere; }
-.currency-pill {
-  appearance:none; -webkit-appearance:none; flex:none; min-height:38px;
-  padding:7px 32px 7px 14px; border:1px solid transparent; border-radius:8px;
-  background:color-mix(in srgb, var(--text) 6%, var(--card)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23888' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;
-  color:var(--text); font:inherit; font-size:14px; font-weight:600; cursor:pointer;
-  transition:border-color .15s ease-out;
-}
-@media (hover:hover) { .currency-pill:hover { border-color:var(--border-strong); } }
 .summary-yearly, .summary-next {
   display:flex; align-items:center; gap:9px; min-height:40px; margin:0;
   border-top:1px solid var(--border); font-size:14px;
@@ -491,40 +482,13 @@ html[data-layout="compact"] .item-actions .btn { min-height:36px; padding:5px 13
   .summary { padding:14px 16px 2px; margin-bottom:10px; }
   .hero-num { font-size:28px; }
   .hero-amount { min-height:44px; }
-  .currency-pill { min-height:38px; }
-  .mini-stats { min-height:56px; }
-  .mini-stat { padding:5px 10px; }
-  .mini-stat:first-child { padding-left:2px; }
-  .mini-label { font-size:12px; }
-  .mini-stat strong { font-size:19px; }
-  .summary-yearly, .summary-next { min-height:38px; font-size:13.5px; }
-  .charts-row { gap:12px; margin-bottom:14px; }
-  .chart-card { padding:12px 14px 4px; }
-  .chart-axis, .chart-value { font-size:16px; }
-  .toolbar { gap:8px; }
-  .toolbar input { min-height:44px; }
-  .toolbar #addBtn { padding:8px 15px; }
-  .tabs button { min-height:38px; padding:6px 2px; font-size:13.5px; }
-  .list { gap:10px; }
-  .item { padding:14px 14px 10px; }
-  .item-top { gap:11px; }
-  .avatar { width:40px; height:40px; border-radius:10px; font-size:17px; }
-  .item-name { font-size:15.5px; gap:6px; }
-  .item-meta { font-size:12.5px; }
-  .item-price { font-size:17px; }
-  .item-actions { margin-top:10px; padding-top:9px; }
-  .item-actions .btn { min-height:40px; padding:6px 15px; }
-  .auth { margin:36px auto; padding:26px 22px 22px; }
-}
-
+  
 /* ---- 减少动效 ---- */
 @media (prefers-reduced-motion: reduce) {
   .btn:active { transform:none; }
   .avatar-img, .progress span, .skip-link { transition:none; }
   label input, label select, .field input, .toolbar input, .btn, .tabs button,
-  .item, .theme-option, .seg button, .mini-stat, .currency-pill { transition-duration:.01ms; }
-}
-
+  .item, .theme-option, .seg button, .mini-stat, 
 /* ---- 设置弹窗: 分组内嵌列表, 像系统设置 ---- */
 #settingsDialog { background:color-mix(in srgb, var(--bg) 55%, var(--card)); }
 #settingsDialog .settings-group {
