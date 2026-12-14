@@ -85,7 +85,6 @@ label.check input:focus-visible, .file-btn:focus-within, .type-switch label:focu
 @media (min-width: 1024px) {
   .wrap { max-width: 1020px; padding-top: 36px; zoom: 1.15; }
   .tab-bar { zoom: 1.15; }
-  dialog { zoom: 1.1; }
   .hero-num { font-size:36px; }
   .mini-stat strong { font-size:22px; }
   .item-name { font-size:17px; }
@@ -821,4 +820,13 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
   .toolbar { margin-bottom:12px; }
   #settingsDialog .settings-group { margin-top:12px; }
   #settingsDialog .settings-group:first-of-type { margin-top:0; }
+}
+
+/* 同档收尾: 表单不再单独放大, 标题重/标签轻与首页一致 */
+@media (min-width:1024px) {
+  .btn { height:44px; }
+  .form-group { margin-top:12px; }
+  .form-group > h3, #settingsDialog .settings-group > h3 { font-size:15px; font-weight:600; color:var(--text); letter-spacing:0; }
+  label, .field { font-size:13.5px; color:var(--muted); }
+  .auto-renew-row { min-height:44px; }
 }
