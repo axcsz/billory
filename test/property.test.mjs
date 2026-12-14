@@ -901,3 +901,11 @@ test("属性·改密码要确认新密码，手机端保存不吸底", async () 
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {\n    position:static"), "设置保存手机端不吸底");
 });
+
+test("属性·表单框框统一 48 高、两列等宽对齐", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  assert.ok(css.includes("width:100%; height:48px"), "输入框统一 48 高");
+  assert.ok(css.includes(".name-category-row > label { flex:1;"), "名字分类等宽");
+  assert.ok(!css.includes("flex:1.5"), "不许名字分类不等宽");
+});
