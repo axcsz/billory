@@ -171,7 +171,7 @@ async function fetchAppStoreIcon(name) {
   const searches = await Promise.all(countries.flatMap((country) => terms.map(async (term) => {
     try {
       const api = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=software&country=${country}&limit=10`;
-      const resp = await fetch(api, { cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
+      const resp = await fetch(api, { headers: { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" }, signal: AbortSignal.timeout(6000) });
       if (!resp.ok) return "";
       const data = await resp.json();
       return pickAppStoreIcon(term, data.results);
