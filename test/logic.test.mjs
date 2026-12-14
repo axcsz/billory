@@ -899,10 +899,13 @@ test("10 Telegram ok:false 判失败并释放占位，修好后可重试", async
 test("通知密钥输入框默认打码（type=password）", async () => {
   const { readFile } = await import("node:fs/promises");
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
-  for (const id of ["sSendkey", "sToken", "sWecomWebhook", "sWebhook", "sBotToken"]) {
+  for (const id of ["sSendkey", "sToken", "sWecomWebhook", "sWebhook"]) {
     assert.match(html, new RegExp(`<input type="password" id="${id}"`), id);
     assert.match(html, new RegExp(`data-toggle="${id}"`), id);
   }
+  // Bot Token 例外 (xiaobai 定): 开头+星号显示, 点显示看完整, 不用 password 框免浏览器悬停眼睛干扰
+  assert.match(html, /<input type="text" id="sBotToken"/);
+  assert.match(html, /data-toggle="sBotToken"/);
 });
 
 test("推送时间校验：整 5 分钟才合法", () => {

@@ -83,7 +83,9 @@ label.check input:focus-visible, .file-btn:focus-within, .type-switch label:focu
 }
 @media (min-width: 768px) { .wrap { max-width: 820px; padding-top: 32px; } }
 @media (min-width: 1024px) {
-  .wrap { max-width: 1020px; padding-top: 36px; }
+  .wrap { max-width: 1020px; padding-top: 36px; zoom: 1.15; }
+  .tab-bar { zoom: 1.15; }
+  dialog { zoom: 1.1; }
   .hero-num { font-size:36px; }
   .mini-stat strong { font-size:22px; }
   .item-name { font-size:17px; }

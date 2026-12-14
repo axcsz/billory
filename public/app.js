@@ -1015,7 +1015,9 @@ function refreshSecretHints(notify) {
   bot.value = maskBotToken(savedBotToken);
   bot.placeholder = savedBotToken ? "" : "123456:ABC-DEF…";
   $("sChatId").value = notify.chat_id || "";
-  document.querySelector('[data-toggle="sBotToken"]').textContent = "显示";
+  const toggle = document.querySelector('[data-toggle="sBotToken"]');
+  toggle.textContent = "显示";
+  toggle.dataset.shown = "false";
 }
 
 async function openSettings() {
@@ -1084,10 +1086,11 @@ document.querySelectorAll("[data-toggle]").forEach((btn) => {
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     const input = $(btn.dataset.toggle);
-    if (btn.dataset.toggle === "sBotToken" && savedBotToken
-        && (input.value === savedBotToken || input.value === maskBotToken(savedBotToken))) {
-      const show = input.value !== savedBotToken;
+    if (btn.dataset.toggle === "sBotToken" && savedBotToken) {
+      const show = btn.dataset.shown !== "true";
+      input.type = "text";
       input.value = show ? savedBotToken : maskBotToken(savedBotToken);
+      btn.dataset.shown = String(show);
       btn.textContent = show ? "隐藏" : "显示";
       btn.setAttribute("aria-pressed", String(show));
       return;
