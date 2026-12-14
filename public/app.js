@@ -370,11 +370,33 @@ document.addEventListener("visibilitychange", () => {
   if (today && localToday !== today) loadSubscriptions();
 });
 
+// 首页 / 订阅 两页切换: 首页只看概览图表, 订阅页只看列表
+let currentPage = "home";
+function showPage(page, push = true) {
+  currentPage = page;
+  $("homeView").hidden = page !== "home";
+  $("subsView").hidden = page !== "subs";
+  document.querySelectorAll("[data-page]").forEach((b) => {
+    const on = b.dataset.page === page;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  if (push) {
+    const hash = page === "subs" ? "#subs" : "";
+    if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
+  }
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("[data-page]").forEach((b) => {
+  b.addEventListener("click", () => showPage(b.dataset.page));
+});
+
 function showApp() {
   $("loadingHint").hidden = subscriptions.length > 0;
   $("authCard").hidden = true;
   $("appSection").hidden = false;
   $("topActions").hidden = false;
+  showPage(location.hash === "#subs" ? "subs" : "home", false);
 }
 
 function showAuth() {
@@ -470,7 +492,7 @@ function syncUrl() {
   const q = $("searchInput").value.trim();
   if (q) params.set("q", q);
   const qs = params.toString();
-  history.replaceState(null, "", qs ? `?${qs}` : location.pathname);
+  history.replaceState(null, "", (qs ? `?${qs}` : location.pathname) + location.hash);
 }
 
 function setFilter(next) {
@@ -487,7 +509,7 @@ function setFilter(next) {
   });
 }
 document.querySelectorAll("[data-stat-filter]").forEach((b) => {
-  b.addEventListener("click", () => { setFilter(b.dataset.statFilter); renderList(); syncUrl(); });
+  b.addEventListener("click", () => { setFilter(b.dataset.statFilter); renderList(); showPage("subs"); syncUrl(); });
 });
 
 let searchTimer = null;
@@ -959,8 +981,7 @@ function settingsFormSnapshot() {
 function hideSettingsView() {
   $("settingsDialog").hidden = true;
   $("appSection").hidden = false;
-  if (location.hash === "#settings") history.pushState(null, "", location.pathname + location.search);
-  window.scrollTo(0, 0);
+  showPage(currentPage);
 }
 async function closeSettings() {
   if (settingsFormSnapshot() !== settingsSnapshot
@@ -970,15 +991,20 @@ async function closeSettings() {
 $("settingsClose").addEventListener("click", closeSettings);
 $("settingsBack").addEventListener("click", closeSettings);
 window.addEventListener("popstate", async () => {
-  if ($("settingsDialog").hidden || location.hash === "#settings") return;
-  if (settingsFormSnapshot() !== settingsSnapshot
-      && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) {
-    history.pushState(null, "", "#settings");
+  if (!$("settingsDialog").hidden && location.hash !== "#settings") {
+    if (settingsFormSnapshot() !== settingsSnapshot
+        && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) {
+      history.pushState(null, "", "#settings");
+      return;
+    }
+    $("settingsDialog").hidden = true;
+    $("appSection").hidden = false;
+    showPage(location.hash === "#subs" ? "subs" : "home", false);
     return;
   }
-  $("settingsDialog").hidden = true;
-  $("appSection").hidden = false;
-  window.scrollTo(0, 0);
+  if ($("settingsDialog").hidden && !$("appSection").hidden) {
+    showPage(location.hash === "#subs" ? "subs" : "home", false);
+  }
 });
 
 // 通知密钥默认打码，点「显示」才临时看明文核对粘贴内容。

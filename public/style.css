@@ -649,3 +649,17 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   position:sticky; bottom:0; padding:12px 0 calc(12px + env(safe-area-inset-bottom));
   background:var(--bg);
 }
+
+/* 首页/订阅页签 */
+.page-nav {
+  display:inline-flex; gap:2px; margin:4px 0 16px; padding:3px;
+  background:color-mix(in srgb, var(--text) 6%, transparent); border-radius:10px;
+}
+.page-nav button {
+  min-height:38px; padding:7px 22px; border:none; border-radius:8px;
+  background:transparent; color:var(--muted); font:inherit; font-size:15px; font-weight:600; cursor:pointer;
+}
+.page-nav button.active {
+  background:var(--card); color:var(--text);
+  box-shadow:0 1px 4px rgba(0,0,0,.1);
+}

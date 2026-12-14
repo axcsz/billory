@@ -57,6 +57,11 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     </section>
 
     <section id="appSection" hidden>
+      <nav class="page-nav" aria-label="页面">
+        <button type="button" data-page="home" class="active" aria-pressed="true">首页</button>
+        <button type="button" data-page="subs" aria-pressed="false">订阅</button>
+      </nav>
+      <div id="homeView">
       <section class="summary" aria-label="订阅概览">
         <div class="summary-main">
           <div class="summary-hero">
@@ -87,6 +92,8 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         </section>
       </div>
 
+      </div>
+      <div id="subsView" hidden>
       <div class="toolbar">
         <div class="search-box">
           <input type="search" id="searchInput" name="search" placeholder="搜索软件名字…" aria-label="搜索订阅" autocomplete="off" spellcheck="false" enterkeyhint="search">
@@ -109,6 +116,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <p class="visually-hidden" id="searchStatus" role="status"></p>
       <div id="list" class="list" tabindex="-1"></div>
       <div class="empty" id="emptyHint" hidden></div>
+      </div>
     </section>
 
   <section id="settingsDialog" class="settings-view" aria-labelledby="settingsTitle" hidden>
