@@ -631,3 +631,10 @@ label, .field { min-width:0; }
 .progress-row { margin-top:9px; }
 html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-row { margin-left:51px; }
 @media (max-width:640px) { .item-meta, .progress-row { margin-left:53px; } }
+
+/* 信息行分段: 分隔点留白弱化, 自动续费带绿点 */
+.item-meta .sep { margin:0 7px; opacity:.45; }
+.item-meta .auto-renew::before {
+  content:""; display:inline-block; width:6px; height:6px; margin-right:5px;
+  border-radius:50%; background:var(--ok); vertical-align:1px;
+}
