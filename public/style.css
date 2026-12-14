@@ -869,3 +869,13 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
 @media (min-width:1024px) {
   #settingsDialog .settings-group:nth-of-type(2) .dialog-actions.left { margin-top:40px; }
 }
+
+/* 数据卡留白: 备份说明行填满, 与安全卡同高节奏 */
+.data-info { margin:18px 0 0; }
+.data-info > div { display:flex; justify-content:space-between; gap:16px; padding:11px 0; border-top:1px solid var(--border); font-size:13.5px; }
+.data-info dt { color:var(--muted); flex:none; }
+.data-info dd { margin:0; text-align:right; }
+@media (min-width:1024px) {
+  #settingsDialog .settings-group:nth-of-type(2) { display:flex; flex-direction:column; }
+  #settingsDialog .settings-group:nth-of-type(2) .data-info { margin-top:auto; }
+}
