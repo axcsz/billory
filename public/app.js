@@ -172,7 +172,7 @@ function renderStats() {
   if (!summaryEl.hidden) {
     summaryEl.innerHTML = allCurrencies.map((code) => {
       const monthly = byCurrency.get(code).monthly;
-      return `<button type="button" class="currency-row${code === selectedCurrency ? " active" : ""}" data-currency="${code}" aria-pressed="${code === selectedCurrency}"><span class="currency-code">${code}</span><span class="currency-amounts"><strong>${esc(priceText(monthly, code))}/月</strong><span class="muted">一年约 ${esc(priceText(Math.round(monthly * 12), code))}</span></span></button>`;
+      return `<button type="button" class="currency-row${code === selectedCurrency ? " active" : ""}" data-currency="${code}" aria-pressed="${code === selectedCurrency}"><span class="currency-code">${code}</span><span class="currency-amounts"><strong>${esc(priceText(monthly, code))}/月</strong><span class="muted">${esc(priceText(Math.round(monthly * 12), code))}/年</span></span></button>`;
     }).join("");
   }
 
