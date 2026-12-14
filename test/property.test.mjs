@@ -941,3 +941,13 @@ test("属性·分类支出跟随所选币种不混币种", async () => {
   assert.ok(app.includes("趋势图和分类图都跟随费用卡所选币种"));
   assert.ok(!app.includes("分类图仍按主币种"));
 });
+
+test("属性·时长选择最长 1 年、各币种汇总有才显示", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const cycle = html.slice(html.indexOf('id="fCycle"'), html.indexOf("</select>", html.indexOf('id="fCycle"')));
+  assert.ok(cycle.includes('value="12"'), "有 1 年选项");
+  assert.ok(!/value="(24|36|48|60)"/.test(cycle), "没有超过 1 年的选项");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(app.includes("summaryEl.hidden = allCurrencies.length < 2"), "单币种不重复显示汇总");
+});

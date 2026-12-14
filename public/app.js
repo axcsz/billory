@@ -171,6 +171,15 @@ function renderStats() {
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
   $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
+  // 各币种汇总：有几个币种显示几行（只有一个时上面大数字已说明，不重复）；点一行切换查看
+  const summaryEl = $("currencySummary");
+  summaryEl.hidden = allCurrencies.length < 2;
+  if (!summaryEl.hidden) {
+    summaryEl.innerHTML = allCurrencies.map((code) => {
+      const monthly = byCurrency.get(code).monthly;
+      return `<button type="button" class="currency-row${code === selectedCurrency ? " active" : ""}" data-currency="${code}" aria-pressed="${code === selectedCurrency}"><span class="currency-code">${code}</span><span class="currency-amounts"><strong>${esc(priceText(monthly, code))}/月</strong><span class="muted">一年约 ${esc(priceText(Math.round(monthly * 12), code))}</span></span></button>`;
+    }).join("");
+  }
 
   const catMap = new Map();
   for (const s of active) {
@@ -1230,3 +1239,7 @@ $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").s
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
 
 $("currencySelect").addEventListener("change", (e) => { selectedCurrency = e.target.value; renderStats(); });
+$("currencySummary").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-currency]");
+  if (btn) { selectedCurrency = btn.dataset.currency; renderStats(); }
+});
