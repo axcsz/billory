@@ -161,7 +161,22 @@ function iconResponse(buf, type, maxAge) {
   });
 }
 
+// 商店搜索接口在 Cloudflare 上取不到时, 常见软件直接用已核对的商店图标地址
+const KNOWN_STORE_ICONS = {
+  "1password": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/62/2d/24/622d2405-0125-5493-0a95-ea99ada9c60b/AppIcon-0-0-1x_U007epad-0-8-0-P3-85-220.png/256x256bb.jpg",
+};
 async function fetchAppStoreIcon(name) {
+  const known = KNOWN_STORE_ICONS[name.toLowerCase().replace(/\s+/g, "")];
+  if (known) {
+    try {
+      const img = await fetch(known, { signal: AbortSignal.timeout(6000) });
+      const type = bitmapIconType(img.headers.get("content-type"));
+      if (img.ok && type) {
+        const buf = await readLimitedBytes(img, 512 * 1024);
+        if (buf && buf.byteLength > 0) return iconResponse(buf, type, 604800);
+      }
+    } catch {}
+  }
   // 中国区优先；英文名再补查美区（Netflix、ChatGPT 等不在中国区上架）。
   // 两区并行查、按中国区优先取结果，不再等中国区查不到才查美区；
   // 每个外部请求都带超时，上游挂住时图标接口不跟着无限等。
