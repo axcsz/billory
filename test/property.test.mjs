@@ -871,3 +871,12 @@ test("属性·编辑/停订/删除直接在卡片上，不藏更多菜单", asyn
     assert.ok(appJs.includes(`data-action="${action}"`), `卡片上要有 ${action} 按钮`);
   }
 });
+
+test("属性·登录框不拦老短密码，8位只管新设", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const authInput = html.match(/<input[^>]*id="authPassword"[^>]*>/)[0];
+  assert.ok(!authInput.includes("minlength"), "登录密码框写死 minlength 会锁死 6 位老密码");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(app.includes('$("authPassword").minLength = initialized ? 0 : 8'));
+});

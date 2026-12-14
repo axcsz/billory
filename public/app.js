@@ -431,6 +431,9 @@ function showAuth() {
   // 首次设密码要输两遍确认：输错一位就锁死自己，只能去数据库删密码重设
   $("authConfirmLabel").hidden = initialized;
   $("authPasswordConfirm").required = !initialized;
+  // 8 位要求只管新设密码；老密码可能是 6 位，登录时不能拦
+  $("authPassword").minLength = initialized ? 0 : 8;
+  $("authPassword").placeholder = initialized ? "输入密码" : "至少 8 位";
 }
 
 async function init() {
@@ -468,6 +471,7 @@ $("authForm").addEventListener("submit", async (e) => {
     $("authError").textContent = "两次密码不一样。";
     $("authError").hidden = false;
     $("authPasswordConfirm").focus();
+    authInFlight = false;
     return;
   }
   setBusy($("authSubmit"), true, initialized ? "登录中…" : "设置中…");
