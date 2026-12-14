@@ -909,3 +909,10 @@ test("属性·表单框框统一 48 高、两列等宽对齐", async () => {
   assert.ok(css.includes(".name-category-row > label { flex:1;"), "名字分类等宽");
   assert.ok(!css.includes("flex:1.5"), "不许名字分类不等宽");
 });
+
+test("属性·iPhone 日期框文字上下居中", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  assert.ok(css.includes("::-webkit-date-and-time-value"), "日期值要单独对齐");
+  assert.ok(css.includes("line-height:46px"), "日期文字行高撑满 48 框高");
+});

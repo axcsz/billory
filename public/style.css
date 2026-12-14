@@ -587,7 +587,10 @@ input[type="time"], input[type="date"] {
   -webkit-appearance:none; appearance:none; max-width:100%; min-width:0;
 }
 input[type="time"]::-webkit-date-and-time-value,
-input[type="date"]::-webkit-date-and-time-value { text-align:left; }
+input[type="date"]::-webkit-date-and-time-value {
+  text-align:left; height:46px; line-height:46px; margin:0;
+}
+input[type="time"], input[type="date"] { line-height:46px; }
 label, .field { min-width:0; }
 
 /* 设置页手机间距: 双列网格叠一列时改普通流, 和渠道/时间同节奏 */
