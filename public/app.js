@@ -373,7 +373,7 @@ document.addEventListener("visibilitychange", () => {
 // 首页 / 订阅 两页切换: 首页只看概览图表, 订阅页只看列表
 let currentPage = "home";
 function showPage(page, push = true) {
-  currentPage = page;
+  if (page !== "settings") currentPage = page;
   $("homeView").hidden = page !== "home";
   $("subsView").hidden = page !== "subs";
   document.querySelectorAll("[data-page]").forEach((b) => {
@@ -389,6 +389,7 @@ function showPage(page, push = true) {
 }
 document.querySelectorAll("[data-page]").forEach((b) => {
   b.addEventListener("click", async () => {
+    if (b.dataset.page === "settings") { openSettings(); return; }
     if (!$("settingsDialog").hidden) {
       if (settingsFormSnapshot() !== settingsSnapshot
           && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
@@ -978,11 +979,15 @@ async function openSettings() {
   markActive();
   $("appSection").hidden = true;
   $("settingsDialog").hidden = false;
+  document.querySelectorAll("[data-page]").forEach((b) => {
+    const on = b.dataset.page === "settings";
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
   if (location.hash !== "#settings") history.pushState(null, "", "#settings");
   window.scrollTo(0, 0);
   settingsSnapshot = settingsFormSnapshot();
 }
-$("settingsBtn").addEventListener("click", openSettings);
 
 let settingsSnapshot = "";
 function settingsFormSnapshot() {
