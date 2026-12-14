@@ -291,13 +291,15 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       </label>
       </section>
       <section class="form-group"><h3>更多信息</h3>
-      <label>支付方式
-        <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝 / 苹果…" autocomplete="off">
-      </label>
-      <label>官网域名
-        <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="不填也能自动识别图标；识别不到再填，如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
-        <span class="field-error" id="iconDomainError" role="alert" hidden></span>
-      </label>
+      <div class="row2">
+        <label>支付方式
+          <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝" autocomplete="off">
+        </label>
+        <label>官网域名
+          <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
+          <span class="field-error" id="iconDomainError" role="alert" hidden></span>
+        </label>
+      </div>
       <label>备注
         <input id="fNotes" name="notes" maxlength="500" autocomplete="off">
       </label>
