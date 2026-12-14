@@ -23,12 +23,18 @@ function setBusy(btn, busy, busyText) {
   }
 }
 
-function toast(msg) {
+function toast(msg, undo) {
   const el = $("toast");
   el.textContent = msg;
+  if (undo) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = "撤销";
+    btn.addEventListener("click", async () => { el.hidden = true; await undo(); });
+    el.appendChild(btn);
+  }
   el.hidden = false;
   clearTimeout(el._timer);
-  el._timer = setTimeout(() => { el.hidden = true; }, 2600);
+  el._timer = setTimeout(() => { el.hidden = true; }, undo ? 6000 : 2600);
 }
 
 async function api(path, options = {}) {
@@ -145,6 +151,7 @@ function renderStats() {
   const nextEl = $("statNext");
   nextEl.hidden = !next && !expiredCount;
   const calIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  nextEl.dataset.filter = expiredCount ? "expired" : "soon";
   nextEl.innerHTML = expiredCount
     ? `${calIcon}<span class="next-text">有 ${expiredCount} 条已过期</span><span class="badge danger">去续费</span>`
     : next ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>` : "";
@@ -164,7 +171,13 @@ function renderStats() {
   const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
   if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
+  const CURRENCY_NAMES = { CNY: "人民币", USD: "美元", HKD: "港币", JPY: "日元", EUR: "欧元", GBP: "英镑", TWD: "台币", KRW: "韩元", SGD: "新加坡元", AUD: "澳元", CAD: "加元" };
+  $("statLabel").textContent = `每月支出（${CURRENCY_NAMES[selectedCurrency] || selectedCurrency}）`;
   $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
+  const zeroEl = $("zeroNote");
+  const hasAny = subscriptions.length > 0;
+  zeroEl.hidden = !(hasAny && active.length === 0);
+  if (!zeroEl.hidden) zeroEl.textContent = "现在没有计入每月支出的订阅（买断不计入，停订的不提醒）。点右上「+ 添加」加一条。";
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
   // 各币种汇总：有几个币种显示几行（只有一个时上面大数字已说明，不重复）；点一行切换查看
   const summaryEl = $("currencySummary");
@@ -748,6 +761,11 @@ $("editDialog").addEventListener("cancel", async (e) => {
 });
 
 $("addBtn").addEventListener("click", () => openEdit());
+$("homeAddBtn").addEventListener("click", () => openEdit());
+$("statNext").addEventListener("click", () => {
+  setFilter($("statNext").dataset.filter || "soon");
+  renderList(); showPage("subs"); syncUrl();
+});
 $("editCancel").addEventListener("click", closeEdit);
 
 function fieldError(inputId, errorId, msg) {
@@ -864,8 +882,15 @@ $("list").addEventListener("click", async (e) => {
         method: "POST",
         body: JSON.stringify({ expected_updated_at: sub.updated_at }),
       });
-      toast(`${sub.name} 已续费，到期日延到 ${shortDate(data.subscription.expiry_date)}`);
-      upsertLocal(data.subscription);
+      const renewed = data.subscription;
+      toast(`${sub.name} 已续费，到期日延到 ${shortDate(renewed.expiry_date)}`, async () => {
+        try {
+          const back = await api(`/api/subscriptions/${sub.id}`, { method: "PUT", body: JSON.stringify({
+            start_date: sub.start_date, expiry_date: sub.expiry_date, expected_updated_at: renewed.updated_at }) });
+          upsertLocal(back.subscription); toast("已撤销续费");
+        } catch (err) { toast(err.message); }
+      });
+      upsertLocal(renewed);
       restoreActionFocus(sub.id, "renew");
     } else if (btn.dataset.action === "cancel" || btn.dataset.action === "resume") {
       const data = await api(`/api/subscriptions/${sub.id}`, {
@@ -875,16 +900,22 @@ $("list").addEventListener("click", async (e) => {
           expected_updated_at: sub.updated_at,
         }),
       });
-      toast(btn.dataset.action === "cancel" ? "已停订，不再提醒" : "已恢复订阅");
+      toast(btn.dataset.action === "cancel" ? "已停订，本工具不再提醒（平台自动续费不受影响）" : "已恢复订阅");
       upsertLocal(data.subscription);
       restoreActionFocus(sub.id, btn.dataset.action === "cancel" ? "resume" : "renew");
     } else if (btn.dataset.action === "delete") {
-      if (!(await askConfirm(`确定删除「${sub.name}」吗？删除后不能恢复。`, "删除", true))) return;
+      if (!(await askConfirm(`确定删除「${sub.name}」吗？删错了可以在提示里撤销。`, "删除", true))) return;
       await api(`/api/subscriptions/${sub.id}`, {
         method: "DELETE",
         body: JSON.stringify({ expected_updated_at: sub.updated_at }),
       });
-      toast("已删除");
+      toast(`已删除「${sub.name}」`, async () => {
+        try {
+          const { id, created_at, updated_at, days_left, monthly_cost, ...fields } = sub;
+          const back = await api("/api/subscriptions", { method: "POST", body: JSON.stringify(fields) });
+          upsertLocal(back.subscription); toast("已恢复");
+        } catch (err) { toast(err.message); }
+      });
       subscriptions = subscriptions.filter((s) => s.id !== sub.id);
       render();
       $("addBtn").focus();
@@ -1149,6 +1180,9 @@ $("importFile").addEventListener("change", async (e) => {
     let data;
     try { data = JSON.parse(await file.text()); }
     catch { throw new Error("这不是备份文件，选之前导出的 JSON。"); }
+    const rows = Array.isArray(data) ? data : data.subscriptions;
+    if (!Array.isArray(rows)) throw new Error("这不是备份文件，选之前导出的 JSON。");
+    if (!(await askConfirm(`备份里有 ${rows.length} 条，导入吗？和现有重复的会自动跳过。`, "导入"))) return;
     const result = await api("/api/import", { method: "POST", body: JSON.stringify(data) });
     const extra = [
       result.duplicates ? `跳过重复 ${result.duplicates} 条` : "",
@@ -1175,9 +1209,9 @@ init().catch((err) => {
 // ---- 外观三维度 (2026-12-13): 主题(配色) x 布局(舒适/紧凑) x 色彩模式(浅/深/跟随系统), 存本机浏览器 ----
 // 内联脚本已按存的选择设好 data-theme/data-layout/data-color-mode/data-mode 防闪, 这里只管弹窗与切换
 const THEMES = [
-  ["fresh", "清爽现代", "#f6f8f6", "#0e7a4d"],
-  ["warm", "活泼暖色", "#fdf6ec", "#c74524"],
-  ["mono", "极简黑白", "#f7f7f7", "#111111"],
+  ["fresh", "清爽现代", "#f2f2f7", "#0d7a4c", "#000000", "#ffffff"],
+  ["warm", "活泼暖色", "#f7f1e8", "#c74524", "#171008", "#241a10"],
+  ["mono", "极简黑白", "#f2f2f2", "#141414", "#000000", "#1c1c1c"],
 ];
 const LAYOUTS = [["comfortable", "舒适卡片"], ["compact", "紧凑列表"]];
 const MODES = [["light", "浅色"], ["dark", "深色"], ["system", "跟随系统"]];
@@ -1201,10 +1235,19 @@ function syncThemeColor() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => { m.content = bg; });
 }
 function saveAppearance(key, value) { try { localStorage.setItem(key, value); } catch {} }
-$("themeGrid").innerHTML = THEMES.map(([key, label, bg, fg]) =>
-  `<button type="button" class="theme-option" data-theme="${key}">
-     <span class="theme-swatch" style="background:${bg}"><span style="background:${fg}"></span></span>${label}
-   </button>`).join("");
+function renderThemeGrid() {
+  const dark = rootEl.dataset.mode === "dark";
+  $("themeGrid").innerHTML = THEMES.map(([key, label, bg, fg, dbg, dcard]) =>
+    `<button type="button" class="theme-option" data-theme="${key}">
+       <span class="theme-swatch" style="background:${dark ? dbg : bg}">
+         <i style="width:55%;background:${fg}"></i>
+         <i style="width:85%;background:${dark ? dcard : "#ffffff"};border:1px solid rgba(128,128,128,.35)"></i>
+         <i style="width:70%;background:${dark ? dcard : "#ffffff"};border:1px solid rgba(128,128,128,.35)"></i>
+       </span>${label}
+     </button>`).join("");
+  markActive();
+}
+renderThemeGrid();
 $("layoutSeg").innerHTML = LAYOUTS.map(([v, label]) =>
   `<button type="button" data-value="${v}">${label}</button>`).join("");
 $("modeSeg").innerHTML = MODES.map(([v, label]) =>
@@ -1228,9 +1271,9 @@ $("modeSeg").addEventListener("click", (e) => {
   if (!btn) return;
   rootEl.dataset.colorMode = btn.dataset.value;
   saveAppearance("sm-color-mode", btn.dataset.value);
-  resolveMode(); markActive(); btn.blur();
+  resolveMode(); renderThemeGrid(); btn.blur();
 });
-systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") { resolveMode(); syncThemeColor(); } });
+systemDark.addEventListener?.("change", () => { if (rootEl.dataset.colorMode === "system") { resolveMode(); renderThemeGrid(); } });
 resolveMode();
 markActive();
 $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
