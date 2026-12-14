@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Billory · 订阅助手</title>
   <meta name="description" content="Billory 订阅助手：管自己的 app / 软件会员订阅，到期前提醒续费。">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f8f6">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101613">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -35,12 +35,6 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <p class="subtitle" id="subtitle">订阅助手</p>
       </div>
       <div class="top-actions" id="topActions" hidden>
-        <nav class="page-nav" id="pageNav" hidden aria-label="页面">
-          <button type="button" data-page="home" class="active" aria-pressed="true">首页</button>
-          <button type="button" data-page="subs" aria-pressed="false">订阅</button>
-          <button type="button" data-page="settings" aria-pressed="false">设置</button>
-        </nav>
-        <span class="top-sep" aria-hidden="true"></span>
         <button class="btn ghost" id="themeBtn" type="button">外观</button>
         <button class="btn ghost" id="logoutBtn" type="button">退出</button>
       </div>
@@ -208,6 +202,11 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     </form>
   </section>
   </main>
+  <nav class="tab-bar" id="pageNav" hidden aria-label="页面">
+    <button type="button" data-page="home" class="active" aria-pressed="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9h12v-9"/></svg><span>首页</span></button>
+    <button type="button" data-page="subs" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6h11M8.5 12h11M8.5 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg><span>订阅</span></button>
+    <button type="button" data-page="settings" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg><span>设置</span></button>
+  </nav>
 
   <dialog id="editDialog" aria-labelledby="editTitle">
     <form id="editForm" method="dialog" novalidate>

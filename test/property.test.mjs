@@ -916,3 +916,13 @@ test("属性·iPhone 日期框文字上下居中", async () => {
   assert.ok(css.includes("::-webkit-date-and-time-value"), "日期值要单独对齐");
   assert.ok(css.includes("line-height:46px"), "日期文字行高撑满 48 框高");
 });
+
+test("属性·A 设置式骨架: 灰底分组卡与底部标签栏", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.ok(css.includes("--bg:#f2f2f7"), "清爽现代底色为 iOS 系统灰");
+  assert.ok(css.includes(".tab-bar"), "底部标签栏样式");
+  assert.ok(html.includes('class="tab-bar" id="pageNav"'), "页签在底部标签栏");
+  assert.ok(!html.includes("page-nav"), "顶栏页签已移除");
+});
