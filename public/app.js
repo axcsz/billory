@@ -281,7 +281,7 @@ function renderList() {
   $("list").innerHTML = list.map((s) => {
     if (isBuyout(s)) {
       const meta = [
-        `<span class="expiry">购买 ${esc(shortDate(s.start_date))}</span>`,
+        `<span class="expiry">购买日期：${esc(shortDate(s.start_date))}</span>`,
         s.category ? esc(s.category) : "",
         s.payment_method ? esc(s.payment_method) : "",
         s.notes ? esc(s.notes) : "",
@@ -306,7 +306,7 @@ function renderList() {
       : s.days_left < 0 ? "expired"
       : s.days_left <= 7 ? "soon" : "";
     const meta = [
-      `<span class="expiry">到期 ${esc(shortDate(s.expiry_date))}</span>`,
+      `<span class="expiry">到期日期：${esc(shortDate(s.expiry_date))}</span>`,
       s.category ? esc(s.category) : "",
       s.auto_renew ? '<span class="auto-renew">自动续费中</span>' : "",
       s.payment_method ? esc(s.payment_method) : "",
