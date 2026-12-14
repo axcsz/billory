@@ -168,6 +168,7 @@ function renderStats() {
   // 各币种汇总：有几个币种显示几行（只有一个时上面大数字已说明，不重复）；点一行切换查看
   const summaryEl = $("currencySummary");
   summaryEl.hidden = allCurrencies.length < 2;
+  summaryEl.dataset.count = allCurrencies.length;
   if (!summaryEl.hidden) {
     summaryEl.innerHTML = allCurrencies.map((code) => {
       const monthly = byCurrency.get(code).monthly;

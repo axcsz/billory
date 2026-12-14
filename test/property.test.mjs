@@ -981,5 +981,5 @@ test("属性·币种汇总手机两列平板电脑三列", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(css.includes(".currency-summary { margin-top:10px; display:grid; grid-template-columns:repeat(2, 1fr);"));
-  assert.ok(css.includes("@media (min-width: 768px) { .currency-summary { grid-template-columns:repeat(3, 1fr); } }"));
+  assert.ok(css.includes(".currency-summary[data-count=\"2\"]"));
 });
