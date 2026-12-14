@@ -219,33 +219,37 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <label><input type="radio" name="fType" value="subscription" checked>订阅</label>
         <label><input type="radio" name="fType" value="buyout">买断</label>
       </fieldset>
-      <div class="grid2">
-        <label>分类
-          <select id="fCategory" name="category" autocomplete="off">
-            <option value="">未分类</option>
-            <option>视频</option><option>音乐</option><option>网盘</option><option>云存储</option>
-            <option>工具</option><option>办公</option><option>游戏</option><option>阅读</option>
-            <option>AI</option><option value="__custom__">其他</option>
-          </select>
-        </label>
-        <label>价格
-          <span class="price-row">
-            <select id="fCurrency" name="currency" aria-label="币种" autocomplete="off">
-              <option value="CNY" selected>人民币 ¥</option>
-              <option value="USD">美元 $</option>
-              <option value="EUR">欧元 €</option>
-              <option value="GBP">英镑 £</option>
-              <option value="JPY">日元 JP¥</option>
-              <option value="HKD">港币 HK$</option>
-              <option value="TWD">台币 NT$</option>
-            </select>
-            <input id="fPrice" name="price" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0" autocomplete="off" aria-describedby="priceError">
-          </span>
-          <span class="field-error" id="priceError" role="alert" hidden></span>
-        </label>
-      </div>
+      <fieldset class="category-switch">
+        <legend>分类</legend>
+        <label><input type="radio" name="fCategory" value="" checked>未分类</label>
+        <label><input type="radio" name="fCategory" value="视频">视频</label>
+        <label><input type="radio" name="fCategory" value="音乐">音乐</label>
+        <label><input type="radio" name="fCategory" value="网盘">网盘</label>
+        <label><input type="radio" name="fCategory" value="云存储">云存储</label>
+        <label><input type="radio" name="fCategory" value="工具">工具</label>
+        <label><input type="radio" name="fCategory" value="办公">办公</label>
+        <label><input type="radio" name="fCategory" value="游戏">游戏</label>
+        <label><input type="radio" name="fCategory" value="阅读">阅读</label>
+        <label><input type="radio" name="fCategory" value="AI">AI</label>
+        <label><input type="radio" name="fCategory" value="__custom__">其他</label>
+      </fieldset>
       <label id="customCategoryLabel" hidden>自定义分类
         <input id="fCategoryCustom" name="category_custom" maxlength="50" placeholder="分类名" autocomplete="off">
+      </label>
+      <label>价格
+        <span class="price-row">
+          <select id="fCurrency" name="currency" aria-label="币种" autocomplete="off">
+            <option value="CNY" selected>¥ 人民币</option>
+            <option value="USD">$ 美元</option>
+            <option value="EUR">€ 欧元</option>
+            <option value="GBP">£ 英镑</option>
+            <option value="JPY">JP¥ 日元</option>
+            <option value="HKD">HK$ 港币</option>
+            <option value="TWD">NT$ 台币</option>
+          </select>
+          <input id="fPrice" name="price" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" placeholder="0" autocomplete="off" aria-describedby="priceError">
+        </span>
+        <span class="field-error" id="priceError" role="alert" hidden></span>
       </label>
       </section>
       <section class="form-group"><h3 id="cycleGroupTitle">订阅周期</h3>
@@ -286,17 +290,27 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         已开自动续费
       </label>
       </section>
-      <section class="form-group"><h3>更多信息</h3>
-      <label>支付方式
-        <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝 / 苹果…" autocomplete="off">
-      </label>
-      <label>官网域名
-        <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="不填也能自动识别图标；识别不到再填，如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
-        <span class="field-error" id="iconDomainError" role="alert" hidden></span>
-      </label>
-      <label>备注
-        <input id="fNotes" name="notes" maxlength="500" autocomplete="off">
-      </label>
+      <section class="form-group">
+      <button class="more-toggle" type="button" id="moreToggle" aria-expanded="false" aria-controls="moreFields">
+        <span class="more-title">更多信息</span>
+        <span class="more-hint">支付方式 · 官网域名 · 备注</span>
+        <span class="more-state" id="moreState">展开</span>
+        <svg class="more-chevron" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <div id="moreFields" hidden>
+        <div class="row2">
+          <label>支付方式
+            <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝" autocomplete="off">
+          </label>
+          <label>官网域名
+            <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
+            <span class="field-error" id="iconDomainError" role="alert" hidden></span>
+          </label>
+        </div>
+        <label>备注
+          <input id="fNotes" name="notes" maxlength="500" autocomplete="off">
+        </label>
+      </div>
       </section>
       <p class="error" id="editError" role="alert" hidden></p>
       <div class="dialog-actions sticky">

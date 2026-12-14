@@ -880,3 +880,15 @@ test("属性·登录框不拦老短密码，8位只管新设", async () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(app.includes('$("authPassword").minLength = initialized ? 0 : 8'));
 });
+
+test("属性·添加表单分类标签点选、更多信息默认折叠", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.ok(!html.includes('<select id="fCategory"'), "分类不再是下拉");
+  for (const v of ["", "视频", "工具", "AI", "__custom__"]) {
+    assert.ok(html.includes(`name="fCategory" value="${v}"`), `分类标签缺 ${v || "未分类"}`);
+  }
+  assert.ok(html.includes('id="moreFields" hidden'), "更多信息默认折叠");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(app.includes("setMoreOpen(!!($(\"fPayment\").value"), "编辑已有更多信息时自动展开");
+});

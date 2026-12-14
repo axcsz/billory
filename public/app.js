@@ -102,8 +102,8 @@ function avatar(sub) {
 }
 
 
-// 分类列表只在 index.html 的下拉选项里维护一份，这里派生，避免两处改漏一处
-const CATEGORIES = [...$("fCategory").options].map((o) => o.value).filter((v) => v && v !== "__custom__");
+// 分类列表只在 index.html 的标签单选里维护一份，这里派生，避免两处改漏一处
+const CATEGORIES = [...document.querySelectorAll('input[name="fCategory"]')].map((o) => o.value).filter((v) => v && v !== "__custom__");
 const isBuyout = (s) => s.type === "buyout";
 // 图标加载完淡入、失败移除露出首字头像（load/error 不冒泡，用捕获阶段委托）
 document.addEventListener("load", (e) => {
@@ -596,16 +596,30 @@ function syncPriceLimits() {
 }
 $("fCurrency").addEventListener("change", syncPriceLimits);
 
-function syncCategoryCustom() {
-  $("customCategoryLabel").hidden = $("fCategory").value !== "__custom__";
+function selectedCategory() {
+  return document.querySelector('input[name="fCategory"]:checked')?.value || "";
 }
-$("fCategory").addEventListener("change", syncCategoryCustom);
+function syncCategoryCustom() {
+  $("customCategoryLabel").hidden = selectedCategory() !== "__custom__";
+}
+document.querySelectorAll('input[name="fCategory"]').forEach((r) => r.addEventListener("change", () => {
+  syncCategoryCustom();
+  if (selectedCategory() === "__custom__") $("fCategoryCustom").focus();
+}));
 
 function categoryValue() {
-  return $("fCategory").value === "__custom__"
+  return selectedCategory() === "__custom__"
     ? ($("fCategoryCustom").value.trim() || "其他")
-    : $("fCategory").value;
+    : selectedCategory();
 }
+
+// 更多信息默认折叠; 编辑已有内容时自动展开, 不藏用户填过的东西
+function setMoreOpen(open) {
+  $("moreFields").hidden = !open;
+  $("moreToggle").setAttribute("aria-expanded", String(open));
+  $("moreState").textContent = open ? "收起" : "展开";
+}
+$("moreToggle").addEventListener("click", () => setMoreOpen($("moreFields").hidden));
 
 // 到期前提醒: 下拉多选, 选中值同步回隐藏输入框 fReminder（逗号分隔, 和原来一致）
 const REMINDER_PRESETS = [30, 14, 7, 3, 1, 0];
@@ -660,7 +674,7 @@ function openEdit(sub = null) {
   $("fId").value = sub ? sub.id : "";
   $("fName").value = sub ? sub.name : "";
   const catSel = categorySelection(sub ? sub.category : "", CATEGORIES);
-  $("fCategory").value = catSel.select;
+  document.querySelector(`input[name="fCategory"][value="${catSel.select}"]`).checked = true;
   $("fCategoryCustom").value = catSel.custom;
   syncCategoryCustom();
   $("fPrice").value = sub ? sub.price : "";
@@ -682,6 +696,7 @@ function openEdit(sub = null) {
   $("fAutoRenew").checked = sub ? !!sub.auto_renew : false;
   $("fIconDomain").value = sub ? (sub.icon_domain || "") : "";
   $("fNotes").value = sub ? sub.notes : "";
+  setMoreOpen(!!($("fPayment").value || $("fIconDomain").value || $("fNotes").value));
   prevFormType = formType();
   syncPriceLimits();
   syncTypeFields();
@@ -723,8 +738,8 @@ $("confirmDialog").addEventListener("cancel", (e) => { e.preventDefault(); settl
 let editSnapshot = "";
 let editOriginal = null;
 function editFormSnapshot() {
-  return ["fName","fCategory","fCategoryCustom","fCurrency","fPrice","fStart","fCycle","fExpiry","fReminder","fPayment","fIconDomain","fNotes"]
-    .map((id) => $(id).value).join("\u0001") + "|" + $("fAutoRenew").checked + "|" + formType();
+  return ["fName","fCategoryCustom","fCurrency","fPrice","fStart","fCycle","fExpiry","fReminder","fPayment","fIconDomain","fNotes"]
+    .map((id) => $(id).value).join("\u0001") + "|" + selectedCategory() + "|" + $("fAutoRenew").checked + "|" + formType();
 }
 async function closeEdit() {
   if (editFormSnapshot() !== editSnapshot
@@ -818,6 +833,7 @@ $("editForm").addEventListener("submit", async (e) => {
       toast(err.message);
       await loadSubscriptions();
     } else if (err.message.includes("官网域名")) {
+      setMoreOpen(true);
       fieldError("fIconDomain", "iconDomainError", err.message);
     } else if (err.message.includes("价格")) {
       fieldError("fPrice", "priceError", err.message);
