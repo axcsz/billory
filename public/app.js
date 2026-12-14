@@ -1085,6 +1085,9 @@ for (const id of ["sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
     if (e.key === "Enter") { e.preventDefault(); $("changePasswordBtn").click(); }
   });
 }
+for (const id of ["sNewPassword", "sNewPasswordConfirm"]) {
+  $(id).addEventListener("input", () => fieldError("sNewPasswordConfirm", "confirmPasswordError", ""));
+}
 $("changePasswordBtn").addEventListener("click", async () => {
   if ($("sNewPassword").value !== $("sNewPasswordConfirm").value) {
     fieldError("sNewPasswordConfirm", "confirmPasswordError", "两次新密码不一样。");
