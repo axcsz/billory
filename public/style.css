@@ -34,11 +34,12 @@ html[data-theme="mono"][data-mode="dark"]{color-scheme:dark;--bg:#000;--card:#1c
 }
 
 * { box-sizing: border-box; }
+button, input, select, textarea { font-family: inherit; }
 [hidden] { display: none !important; }
 html { -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
-  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: 15px/1.55 "Inter Variable", "Noto Sans SC Variable", sans-serif;
   -webkit-font-smoothing: antialiased; caret-color: var(--primary);
 }
 ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }

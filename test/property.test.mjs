@@ -966,3 +966,13 @@ test("属性·币种只靠汇总行切换没有下拉", async () => {
   assert.ok(!html.includes("currencySelect") && !app.includes("currencySelect"));
   assert.ok(app.includes('closest("[data-currency]")'), "点汇总行切换");
 });
+
+test("属性·全站统一可商用字体 Inter+Noto Sans SC", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  assert.ok(css.includes('"Inter Variable", "Noto Sans SC Variable", sans-serif'));
+  assert.ok(!css.includes("PingFang") && !css.includes("SF Pro"), "不用专有系统字体");
+  assert.ok(existsSync(new URL("../public/fonts/fonts.css", import.meta.url)));
+  assert.ok(existsSync(new URL("../public/fonts/LICENSE-Inter.txt", import.meta.url)));
+  assert.ok(existsSync(new URL("../public/fonts/LICENSE-NotoSansSC.txt", import.meta.url)));
+});
