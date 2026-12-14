@@ -51,7 +51,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         </label>
         <p class="error" id="authError" role="alert" hidden></p>
         <label id="authConfirmLabel" hidden>再输一遍确认
-          <input type="password" id="authPasswordConfirm" name="password_confirm" autocomplete="new-password" minlength="8" placeholder="和上面一样…">
+          <input type="password" id="authPasswordConfirm" name="password_confirm" autocomplete="new-password" minlength="8" placeholder="请再次输入新密码...">
         </label>
         <button class="btn primary block" type="submit" id="authSubmit">登录</button>
       </form>
@@ -185,11 +185,11 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       </section>
       <section class="settings-group"><h3>安全</h3>
       <label>当前密码
-        <input type="password" id="sCurrentPassword" name="current_password" autocomplete="current-password">
+        <input type="password" id="sCurrentPassword" name="current_password" autocomplete="current-password" placeholder="请输入当前密码...">
       </label>
       <div class="grid2">
         <label>新密码
-          <input type="password" id="sNewPassword" name="new_password" autocomplete="new-password" minlength="8" placeholder="至少 8 位…">
+          <input type="password" id="sNewPassword" name="new_password" autocomplete="new-password" minlength="8" placeholder="请设置新密码至少8位...">
         </label>
         <label>确认新密码
           <input type="password" id="sNewPasswordConfirm" name="new_password_confirm" autocomplete="new-password" minlength="8" placeholder="和上面一样…" aria-describedby="confirmPasswordError">

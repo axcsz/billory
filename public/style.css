@@ -847,3 +847,11 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
   #settingsDialog .dialog-actions.sticky { justify-content:flex-start; }
   #settingsDialog .dialog-actions.sticky .btn { min-width:150px; }
 }
+
+/* 数据/安全左右布局 (PC), 手机上下 */
+@media (min-width:1024px) {
+  #settingsForm { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  #settingsForm > .settings-group:first-of-type { grid-column:1 / -1; }
+  #settingsForm > .settings-group { margin-top:0; }
+  #settingsForm > .notice, #settingsForm > .dialog-actions.sticky { grid-column:1 / -1; }
+}
