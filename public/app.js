@@ -611,14 +611,6 @@ function categoryValue() {
     : $("fCategory").value;
 }
 
-// 更多信息默认折叠; 编辑已有内容时自动展开, 不藏用户填过的东西
-function setMoreOpen(open) {
-  $("moreFields").hidden = !open;
-  $("moreToggle").setAttribute("aria-expanded", String(open));
-  $("moreState").textContent = open ? "收起" : "展开";
-}
-$("moreToggle").addEventListener("click", () => setMoreOpen($("moreFields").hidden));
-
 // 到期前提醒: 下拉多选, 选中值同步回隐藏输入框 fReminder（逗号分隔, 和原来一致）
 const REMINDER_PRESETS = [30, 14, 7, 3, 1, 0];
 const reminderDayLabel = (d) => d === 0 ? "当天" : `提前 ${d} 天`;
@@ -694,7 +686,6 @@ function openEdit(sub = null) {
   $("fAutoRenew").checked = sub ? !!sub.auto_renew : false;
   $("fIconDomain").value = sub ? (sub.icon_domain || "") : "";
   $("fNotes").value = sub ? sub.notes : "";
-  setMoreOpen(!!($("fPayment").value || $("fIconDomain").value || $("fNotes").value));
   prevFormType = formType();
   syncPriceLimits();
   syncTypeFields();
@@ -831,7 +822,6 @@ $("editForm").addEventListener("submit", async (e) => {
       toast(err.message);
       await loadSubscriptions();
     } else if (err.message.includes("官网域名")) {
-      setMoreOpen(true);
       fieldError("fIconDomain", "iconDomainError", err.message);
     } else if (err.message.includes("价格")) {
       fieldError("fPrice", "priceError", err.message);

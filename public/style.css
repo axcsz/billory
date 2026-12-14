@@ -149,6 +149,11 @@ label.check input {
   width:20px; height:20px; min-height:0; margin:0; padding:0; flex-shrink:0;
   border:0; background:transparent; accent-color:var(--primary);
 }
+/* 软件名字和分类一排, 手机也不叠: 名字宽一点, 分类窄一点 */
+.name-category-row { display:flex; gap:14px; }
+.name-category-row > label { min-width:0; }
+.name-category-row > label:first-child { flex:1.5; }
+.name-category-row > label:last-child { flex:1; }
 /* 价格整行一个框: 左币种右金额, 边框/圆角/高度与其它输入框一致 */
 .price-row {
   display:flex; margin-top:6px; overflow:hidden;
@@ -172,19 +177,6 @@ label.check input {
   flex:1; min-width:0; padding:8px 14px;
   font-size:19px; font-weight:650; font-variant-numeric:tabular-nums;
 }
-/* 更多信息折叠行: 标题样式与其它分组标题一致, 整行可点 */
-.more-toggle {
-  display:flex; align-items:center; gap:10px; width:100%; min-height:44px;
-  padding:0 0 8px; border:none; border-bottom:1px solid var(--border);
-  background:transparent; color:var(--muted); font:inherit; cursor:pointer; text-align:left;
-}
-.more-title { font-size:12.5px; font-weight:700; letter-spacing:.07em; }
-.more-hint { flex:1; min-width:0; font-size:13px; font-weight:400; letter-spacing:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.more-state { font-size:13px; font-weight:400; }
-.more-chevron { flex-shrink:0; transition:transform .15s ease-out; }
-.more-toggle[aria-expanded="true"] .more-chevron { transform:rotate(180deg); }
-.more-toggle:focus-visible { border-bottom-color:var(--primary); color:var(--text); }
-@media (hover:hover) { .more-toggle:hover { color:var(--text); } }
 .btn.toggle-secret, .btn.clear-secret {
   min-height:36px; margin-top:6px; padding:5px 10px; font-size:13px;
   border-color:transparent; color:var(--muted);

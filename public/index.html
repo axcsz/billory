@@ -214,18 +214,20 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <h2 id="editTitle">添加订阅</h2>
       <input type="hidden" id="fId">
       <section class="form-group"><h3>基本信息</h3>
-      <label>软件名字 *
-        <input id="fName" name="name" required maxlength="100" placeholder="如爱奇艺、网易云音乐、iCloud" autocomplete="off" aria-describedby="nameError">
-        <span class="field-error" id="nameError" role="alert" hidden></span>
-      </label>
-      <label>分类
-        <select id="fCategory" name="category" autocomplete="off">
-          <option value="">未分类</option>
-          <option>视频</option><option>音乐</option><option>网盘</option><option>云存储</option>
-          <option>工具</option><option>办公</option><option>游戏</option><option>阅读</option>
-          <option>AI</option><option value="__custom__">其他</option>
-        </select>
-      </label>
+      <div class="name-category-row">
+        <label>软件名字 *
+          <input id="fName" name="name" required maxlength="100" placeholder="如爱奇艺、网易云音乐、iCloud" autocomplete="off" aria-describedby="nameError">
+          <span class="field-error" id="nameError" role="alert" hidden></span>
+        </label>
+        <label>分类
+          <select id="fCategory" name="category" autocomplete="off">
+            <option value="">未分类</option>
+            <option>视频</option><option>音乐</option><option>网盘</option><option>云存储</option>
+            <option>工具</option><option>办公</option><option>游戏</option><option>阅读</option>
+            <option>AI</option><option value="__custom__">其他</option>
+          </select>
+        </label>
+      </div>
       <label id="customCategoryLabel" hidden>自定义分类
         <input id="fCategoryCustom" name="category_custom" maxlength="50" placeholder="分类名" autocomplete="off">
       </label>
@@ -288,27 +290,17 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         已开自动续费
       </label>
       </section>
-      <section class="form-group">
-      <button class="more-toggle" type="button" id="moreToggle" aria-expanded="false" aria-controls="moreFields">
-        <span class="more-title">更多信息</span>
-        <span class="more-hint">支付方式 · 官网域名 · 备注</span>
-        <span class="more-state" id="moreState">展开</span>
-        <svg class="more-chevron" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <div id="moreFields" hidden>
-        <div class="row2">
-          <label>支付方式
-            <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝" autocomplete="off">
-          </label>
-          <label>官网域名
-            <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
-            <span class="field-error" id="iconDomainError" role="alert" hidden></span>
-          </label>
-        </div>
-        <label>备注
-          <input id="fNotes" name="notes" maxlength="500" autocomplete="off">
-        </label>
-      </div>
+      <section class="form-group"><h3>更多信息</h3>
+      <label>支付方式
+        <input id="fPayment" name="payment_method" maxlength="50" placeholder="微信 / 支付宝 / 苹果…" autocomplete="off">
+      </label>
+      <label>官网域名
+        <input id="fIconDomain" name="icon_domain" maxlength="100" placeholder="不填也能自动识别图标；识别不到再填，如 iqiyi.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="iconDomainError">
+        <span class="field-error" id="iconDomainError" role="alert" hidden></span>
+      </label>
+      <label>备注
+        <input id="fNotes" name="notes" maxlength="500" autocomplete="off">
+      </label>
       </section>
       <p class="error" id="editError" role="alert" hidden></p>
       <div class="dialog-actions sticky">

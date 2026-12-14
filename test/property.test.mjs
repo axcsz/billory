@@ -881,14 +881,13 @@ test("属性·登录框不拦老短密码，8位只管新设", async () => {
   assert.ok(app.includes('$("authPassword").minLength = initialized ? 0 : 8'));
 });
 
-test("属性·添加表单分类下拉在软件名字后、更多信息默认折叠", async () => {
+test("属性·添加表单名字分类一排、更多信息不折叠", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.ok(html.indexOf('id="fName"') < html.indexOf('<select id="fCategory"'), "分类下拉要在软件名字后面");
   assert.ok(html.indexOf('<select id="fCategory"') < html.indexOf('name="fType"'), "分类下拉要在类型前面");
-  assert.ok(html.includes('id="moreFields" hidden'), "更多信息默认折叠");
-  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.ok(app.includes('setMoreOpen(!!($("fPayment").value'), "编辑已有更多信息时自动展开");
+  assert.ok(html.includes('class="name-category-row"'), "软件名字和分类一排");
+  assert.ok(!html.includes("moreToggle"), "更多信息不折叠");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(css.includes("#editDialog .dialog-actions.sticky"), "手机端取消/保存不吸底");
 });
