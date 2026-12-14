@@ -162,7 +162,7 @@ label.check input {
   background:color-mix(in srgb, var(--primary) 4%, var(--card));
 }
 .price-row select, .price-row input {
-  margin-top:0; border:none; border-radius:0; background:transparent; height:100%;
+  margin-top:0; border:none; border-radius:0; background-color:transparent; height:100%;
 }
 .price-row select:focus, .price-row input:focus { background-color:transparent; }
 .price-row select {
