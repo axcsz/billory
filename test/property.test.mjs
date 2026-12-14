@@ -955,7 +955,7 @@ test("属性·时长选择最长 1 年、各币种汇总有才显示", async () 
 test("属性·电脑端内容收窄不拉满屏", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes("max-width: 880px"), "桌面最宽 880");
+  assert.ok(css.includes("max-width: 1020px"), "桌面最宽 1020 (xiaobai 定放大一点)");
   assert.ok(!css.includes("max-width: 1160px") && !css.includes("max-width: 1220px"), "不再拉到 1160/1220");
 });
 

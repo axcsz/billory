@@ -1224,6 +1224,9 @@ async function handleApi(request, env, url) {
     for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
       masked[`has_${key}`] = !!config[key];
     }
+    // Bot Token / Chat ID 回显给已登录的本人核对 (xiaobai 定): 前端默认只露开头、点显示看完整
+    masked.bot_token = config.bot_token || "";
+    masked.chat_id = config.chat_id || "";
     return json({ ok: true, notify: masked });
   }
 

@@ -980,7 +980,7 @@ async function saveSettings() {
       token: $("sToken").value,
       wecom_webhook: $("sWecomWebhook").value,
       webhook: $("sWebhook").value,
-      bot_token: $("sBotToken").value,
+      bot_token: $("sBotToken").value === savedBotToken || $("sBotToken").value === maskBotToken(savedBotToken) ? "" : $("sBotToken").value,
       chat_id: $("sChatId").value,
       bark_key: $("sBarkKey").value,
       bark_server: $("sBarkServer").value,
@@ -1000,10 +1000,22 @@ const SECRET_PLACEHOLDERS = {
   sBotToken: "", sChatId: "", sBarkKey: "Bark app 里复制的 Key…", sBarkServer: "留空用官方 api.day.app…",
 };
 
+let savedBotToken = "";
+function maskBotToken(token) {
+  return token ? token.slice(0, 8) + "*".repeat(Math.max(6, token.length - 8)) : "";
+}
 function refreshSecretHints(notify) {
   for (const [id, key] of Object.entries(SECRET_FIELDS)) {
     $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改…" : SECRET_PLACEHOLDERS[id];
   }
+  // Bot Token 显示开头小部分+星号，点「显示」看完整；Chat ID 直接显示填的值
+  savedBotToken = notify.bot_token || "";
+  const bot = $("sBotToken");
+  bot.type = "text";
+  bot.value = maskBotToken(savedBotToken);
+  bot.placeholder = savedBotToken ? "" : "123456:ABC-DEF…";
+  $("sChatId").value = notify.chat_id || "";
+  document.querySelector('[data-toggle="sBotToken"]').textContent = "显示";
 }
 
 async function openSettings() {
@@ -1072,6 +1084,14 @@ document.querySelectorAll("[data-toggle]").forEach((btn) => {
   btn.addEventListener("click", (e) => {
     e.preventDefault();
     const input = $(btn.dataset.toggle);
+    if (btn.dataset.toggle === "sBotToken" && savedBotToken
+        && (input.value === savedBotToken || input.value === maskBotToken(savedBotToken))) {
+      const show = input.value !== savedBotToken;
+      input.value = show ? savedBotToken : maskBotToken(savedBotToken);
+      btn.textContent = show ? "隐藏" : "显示";
+      btn.setAttribute("aria-pressed", String(show));
+      return;
+    }
     const show = input.type === "password";
     input.type = show ? "text" : "password";
     btn.textContent = show ? "隐藏" : "显示";
