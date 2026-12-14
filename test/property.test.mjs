@@ -860,3 +860,12 @@ test("属性·支出趋势跟随所选币种，不锁死主币种", async () => 
   assert.ok(!trendBlock.includes("primary"), "趋势计算不许再引用主币种");
   assert.ok(appJs.includes("currencyLabel(selectedCurrency)"), "趋势副标题要标所选币种");
 });
+
+test("属性·编辑/停订/删除直接在卡片上，不藏更多菜单", async () => {
+  const { readFileSync } = await import("node:fs");
+  const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.ok(!appJs.includes("more-menu") && !appJs.includes("data-more"));
+  for (const action of ["edit", "cancel", "delete"]) {
+    assert.ok(appJs.includes(`data-action="${action}"`), `卡片上要有 ${action} 按钮`);
+  }
+});

@@ -295,13 +295,8 @@ function renderList() {
           ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>买断</small></div>` : ""}
         </div>
         <div class="item-actions">
-          <button class="btn edit-wide" data-action="edit" data-id="${Number(s.id)}">编辑</button>
-          <span class="more-wrap">
-            <button class="btn ghost more-btn" type="button" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.name)} 的更多操作">更多</button>
-            <span class="more-menu" role="menu" hidden>
-              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
-            </span>
-          </span>
+          <button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
+          <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
         </div>
       </article>`;
     }
@@ -330,14 +325,9 @@ function renderList() {
           ${s.status === "active"
             ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${Number(s.id)}">续费</button>`
             : `<button class="btn primary" data-action="resume" data-id="${Number(s.id)}">恢复</button>`}
-          <span class="more-wrap">
-            <button class="btn ghost more-btn" type="button" data-more aria-haspopup="menu" aria-expanded="false" aria-label="${esc(s.name)} 的更多操作">更多</button>
-            <span class="more-menu" role="menu" hidden>
-              <button type="button" role="menuitem" data-action="edit" data-id="${Number(s.id)}">编辑</button>
-              ${s.status === "active" ? `<button type="button" role="menuitem" data-action="cancel" data-id="${Number(s.id)}">停订</button>` : ""}
-              <button type="button" role="menuitem" class="danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
-            </span>
-          </span>
+          <button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
+          ${s.status === "active" ? `<button class="btn ghost" data-action="cancel" data-id="${Number(s.id)}">停订</button>` : ""}
+          <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
         </div>
       </article>`;
   }).join("");
@@ -759,43 +749,6 @@ $("editForm").addEventListener("submit", async (e) => {
   }
 });
 
-function closeMoreMenus(except) {
-  document.querySelectorAll(".more-menu:not([hidden])").forEach((menu) => {
-    if (menu === except) return;
-    menu.hidden = true;
-    menu.closest(".more-wrap")?.querySelector("[data-more]")?.setAttribute("aria-expanded", "false");
-  });
-}
-document.addEventListener("click", (e) => {
-  const moreBtn = e.target.closest("[data-more]");
-  if (moreBtn) {
-    const menu = moreBtn.closest(".more-wrap").querySelector(".more-menu");
-    const open = menu.hidden;
-    closeMoreMenus(menu);
-    menu.hidden = !open;
-    moreBtn.setAttribute("aria-expanded", String(open));
-    return;
-  }
-  if (!e.target.closest(".more-menu")) closeMoreMenus();
-});
-document.addEventListener("keydown", (e) => {
-  const openMenu = document.querySelector(".more-menu:not([hidden])");
-  if (!openMenu) return;
-  const moreBtn = openMenu.closest(".more-wrap")?.querySelector("[data-more]");
-  if (e.key === "Escape") { closeMoreMenus(); moreBtn?.focus(); }
-  else if (e.key === "Tab") closeMoreMenus();
-  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-    const items = [...openMenu.querySelectorAll("button")];
-    if (!items.length) return;
-    e.preventDefault();
-    const idx = items.indexOf(document.activeElement);
-    const next = e.key === "ArrowDown"
-      ? items[(idx + 1) % items.length]
-      : items[(idx - 1 + items.length) % items.length];
-    next.focus();
-  }
-});
-
 // 列表重绘后把焦点放回同条目的同类按钮，键盘用户不用从头 Tab
 function restoreActionFocus(id, action) {
   document.querySelector(`#list button[data-id="${Number(id)}"][data-action="${action}"]`)?.focus();
@@ -806,7 +759,6 @@ $("list").addEventListener("click", async (e) => {
   if (!btn || btn.disabled) return;
   const sub = subscriptions.find((s) => String(s.id) === btn.dataset.id);
   if (!sub) return;
-  closeMoreMenus();
   btn.disabled = true;
   try {
     if (btn.dataset.action === "edit") {

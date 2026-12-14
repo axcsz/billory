@@ -222,29 +222,24 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <input type="time" id="sNotifyTime" name="notify_time" step="300" value="09:00">
       </label>
       <div class="field" data-channel-field="serverchan"><label for="sSendkey">Server酱 SendKey</label>
-        <input type="password" id="sSendkey" name="sendkey" autocomplete="off" spellcheck="false" autocapitalize="off">
-        <button class="btn ghost toggle-secret" type="button" data-toggle="sSendkey" aria-pressed="false">显示</button>
+        <span class="input-wrap"><input type="password" id="sSendkey" name="sendkey" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sSendkey" aria-pressed="false">显示</button></span>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="sendkey" hidden>清除已保存的 SendKey</button>
       </div>
       <div class="field" data-channel-field="pushplus"><label for="sToken">PushPlus Token</label>
-        <input type="password" id="sToken" name="token" autocomplete="off" spellcheck="false" autocapitalize="off">
-        <button class="btn ghost toggle-secret" type="button" data-toggle="sToken" aria-pressed="false">显示</button>
+        <span class="input-wrap"><input type="password" id="sToken" name="token" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sToken" aria-pressed="false">显示</button></span>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="token" hidden>清除已保存的 Token</button>
       </div>
       <div class="field" data-channel-field="wecom"><label for="sWecomWebhook">企业微信机器人 Webhook 地址</label>
-        <input type="password" id="sWecomWebhook" name="wecom_webhook" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
-        <button class="btn ghost toggle-secret" type="button" data-toggle="sWecomWebhook" aria-pressed="false">显示</button>
+        <span class="input-wrap"><input type="password" id="sWecomWebhook" name="wecom_webhook" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sWecomWebhook" aria-pressed="false">显示</button></span>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="wecom_webhook" hidden>清除已保存的企业微信地址</button>
       </div>
       <div class="field" data-channel-field="webhook"><label for="sWebhook">通用 Webhook 地址</label>
-        <input type="password" id="sWebhook" name="webhook" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
-        <button class="btn ghost toggle-secret" type="button" data-toggle="sWebhook" aria-pressed="false">显示</button>
+        <span class="input-wrap"><input type="password" id="sWebhook" name="webhook" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sWebhook" aria-pressed="false">显示</button></span>
         <button class="btn ghost danger-text clear-secret" type="button" data-clear="webhook" hidden>清除已保存的 Webhook 地址</button>
       </div>
       <div class="grid2" data-channel-field="telegram">
         <div class="field"><label for="sBotToken">Bot Token</label>
-          <input type="password" id="sBotToken" name="bot_token" autocomplete="off" spellcheck="false" autocapitalize="off">
-        <button class="btn ghost toggle-secret" type="button" data-toggle="sBotToken" aria-pressed="false">显示</button>
+          <span class="input-wrap"><input type="password" id="sBotToken" name="bot_token" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sBotToken" aria-pressed="false">显示</button></span>
           <button class="btn ghost danger-text clear-secret" type="button" data-clear="bot_token" hidden>清除已保存的 Bot Token</button>
         </div>
         <div class="field"><label for="sChatId">Chat ID</label>
