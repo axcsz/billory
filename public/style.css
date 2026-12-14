@@ -526,7 +526,6 @@ html[data-layout="compact"] .item-actions .btn { min-height:40px; padding:5px 13
 }
 
 /* ---- 设置弹窗: 分组内嵌列表, 像系统设置 ---- */
-#settingsDialog { background:color-mix(in srgb, var(--bg) 55%, var(--card)); }
 #settingsDialog .settings-group {
   margin:18px 0 0; padding:14px 18px 16px;
   background:var(--card); border:none; border-radius:12px;
@@ -799,4 +798,13 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
   #settingsDialog label input, #settingsDialog label select, #settingsDialog .field input { font-size:15px; }
   .calc-note { font-size:13px; }
   .chart-sub { font-size:13px; }
+}
+
+/* 设置页与首页同密度: 控件/间距/标签不再大一号 (PC) */
+@media (min-width:1024px) {
+  #settingsDialog .settings-group { margin-top:12px; padding:14px 20px 16px; }
+  #settingsDialog .settings-group:first-of-type { margin-top:0; }
+  #settingsDialog label, #settingsDialog .field { margin-top:12px; font-weight:500; }
+  #settingsDialog label input, #settingsDialog label select, #settingsDialog .field input { height:44px; min-height:44px; padding-top:8px; padding-bottom:8px; }
+  #settingsDialog .btn { min-height:44px; padding-top:8px; padding-bottom:8px; }
 }
