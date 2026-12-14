@@ -578,3 +578,14 @@ label, .field { min-width:0; }
 
 /* 电脑端图表限高: 单卡占满整行时 SVG 不再等比放大到半屏 */
 @media (min-width:861px) { .chart-svg { max-height:200px; } }
+
+/* 设置整行按钮改一排两个: 等宽居中, 中间发丝线 */
+#settingsDialog .dialog-actions.left {
+  flex-direction:row; gap:0; margin-top:14px;
+  border:1px solid var(--border); border-radius:var(--radius-control); overflow:hidden;
+}
+#settingsDialog .dialog-actions.left .btn {
+  flex:1; justify-content:center; text-align:center;
+  border-bottom:none; padding:10px 8px;
+}
+#settingsDialog .dialog-actions.left .btn + .btn { border-left:1px solid var(--border); }
