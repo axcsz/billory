@@ -388,7 +388,15 @@ function showPage(page, push = true) {
   window.scrollTo(0, 0);
 }
 document.querySelectorAll("[data-page]").forEach((b) => {
-  b.addEventListener("click", () => showPage(b.dataset.page));
+  b.addEventListener("click", async () => {
+    if (!$("settingsDialog").hidden) {
+      if (settingsFormSnapshot() !== settingsSnapshot
+          && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
+      $("settingsDialog").hidden = true;
+      $("appSection").hidden = false;
+    }
+    showPage(b.dataset.page);
+  });
 });
 
 function showApp() {
@@ -396,6 +404,7 @@ function showApp() {
   $("authCard").hidden = true;
   $("appSection").hidden = false;
   $("topActions").hidden = false;
+  $("pageNav").hidden = false;
   showPage(location.hash === "#subs" ? "subs" : "home", false);
 }
 
@@ -410,6 +419,7 @@ function showAuth() {
   $("authCard").hidden = false;
   $("settingsDialog").hidden = true;
   $("appSection").hidden = true;
+  $("pageNav").hidden = true;
   $("topActions").hidden = true;
   $("authTitle").textContent = initialized ? "登录" : "第一次使用，设置密码";
   $("authHint").textContent = initialized
@@ -983,13 +993,6 @@ function hideSettingsView() {
   $("appSection").hidden = false;
   showPage(currentPage);
 }
-async function closeSettings() {
-  if (settingsFormSnapshot() !== settingsSnapshot
-      && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
-  hideSettingsView();
-}
-$("settingsClose").addEventListener("click", closeSettings);
-$("settingsBack").addEventListener("click", closeSettings);
 window.addEventListener("popstate", async () => {
   if (!$("settingsDialog").hidden && location.hash !== "#settings") {
     if (settingsFormSnapshot() !== settingsSnapshot
