@@ -770,6 +770,15 @@ async function sendNotificationInner(config, title, body) {
       body: JSON.stringify({ chat_id: config.chat_id, text: `${title}\n${body}` }),
       signal,
     });
+  } else if (channel === "bark") {
+    if (!config.bark_key) return { ok: false, error: "Bark Key 没填" };
+    const server = (config.bark_server || "https://api.day.app").replace(/\/+$/, "");
+    res = await fetch(`${server}/push`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ device_key: config.bark_key, title, body, group: "Billory" }),
+      signal,
+    });
   } else if (channel === "webhook") {
     if (!config.webhook) return { ok: false, error: "Webhook 地址没填" };
     res = await fetch(config.webhook, {
@@ -794,6 +803,7 @@ async function sendNotificationInner(config, title, body) {
     if (channel === "pushplus" && data.code !== 200) return { ok: false, error: `PushPlus 推送失败：${data.msg || text.slice(0, 200)}` };
     if (channel === "serverchan" && data.code !== undefined && data.code !== 0) return { ok: false, error: `Server酱推送失败：${data.message || text.slice(0, 200)}` };
     if (channel === "wecom" && data.errcode) return { ok: false, error: `企业微信推送失败：${data.errmsg || text.slice(0, 200)}` };
+    if (channel === "bark" && data.code !== 200) return { ok: false, error: `Bark 推送失败：${data.message || text.slice(0, 200)}` };
   }
   return { ok: true };
 }
@@ -885,7 +895,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   // 一条都发不出。企业微信 content 上限 2048 字节，Telegram text 上限 4096 字符，
   // 其余渠道给保守上限。标题和正文一起算长度，分片标题预留「第 i/n 条」的余量。
   const title = `订阅到期提醒（${due.length} 个）`;
-  const limits = { wecom: 2048, telegram: 4096, serverchan: 8000, pushplus: 8000, webhook: 16000 };
+  const limits = { wecom: 2048, telegram: 4096, bark: 4000, serverchan: 8000, pushplus: 8000, webhook: 16000 };
   const limit = limits[config.channel] || 4000;
   const measure = config.channel === "wecom"
     ? (s) => new TextEncoder().encode(s).length
@@ -1217,7 +1227,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/settings" && method === "GET") {
     const { config } = await getNotifyConfig(env);
     const masked = { channel: config.channel || "none", notify_time: normalizeNotifyTime(config.notify_time) || "09:00" };
-    for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id"]) {
+    for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
       masked[`has_${key}`] = !!config[key];
     }
     return json({ ok: true, notify: masked });
@@ -1227,11 +1237,11 @@ async function handleApi(request, env, url) {
     // channel 必须明确传：空对象/缺字段不许把已存渠道悄悄改成「不提醒」
     if (body.channel === undefined) return fail("提醒渠道不对");
     const channel = String(body.channel);
-    if (!["none", "serverchan", "pushplus", "wecom", "telegram", "webhook"].includes(channel)) {
+    if (!["none", "serverchan", "pushplus", "wecom", "telegram", "bark", "webhook"].includes(channel)) {
       return fail("提醒渠道不对");
     }
     // 密钥只收字符串/数字：传对象等直接 400，不存成 "[object Object]"
-    for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id"]) {
+    for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
       if (body[key] !== undefined && body[key] !== null
           && typeof body[key] !== "string" && typeof body[key] !== "number") {
         return fail("提醒渠道配置格式不对");
@@ -1240,12 +1250,12 @@ async function handleApi(request, env, url) {
         return fail("提醒渠道配置太长了");
       }
     }
-    for (const key of ["wecom_webhook", "webhook"]) {
+    for (const key of ["wecom_webhook", "webhook", "bark_server"]) {
       if (typeof body[key] === "string" && body[key].trim()) {
         let u;
-        try { u = new URL(body[key].trim()); } catch { return fail("Webhook 地址格式不对，要以 https:// 开头"); }
+        try { u = new URL(body[key].trim()); } catch { return fail("地址格式不对，要以 https:// 开头"); }
         const local = ["localhost", "127.0.0.1"].includes(u.hostname);
-        if (u.protocol !== "https:" && !local) return fail("Webhook 地址要以 https:// 开头");
+        if (u.protocol !== "https:" && !local) return fail("地址要以 https:// 开头");
       }
     }
     if (body.notify_time !== undefined && !normalizeNotifyTime(body.notify_time)) {
@@ -1257,7 +1267,7 @@ async function handleApi(request, env, url) {
       const next = { ...current, channel };
       if (body.notify_time !== undefined) next.notify_time = normalizeNotifyTime(body.notify_time);
       // 留空 = 不修改；传 null = 明确清除已保存的密钥/地址（所有渠道一致）
-      for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id"]) {
+      for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
         if (body[key] === null) delete next[key];
         else if (body[key] !== undefined && String(body[key]).trim() !== "") next[key] = String(body[key]).trim();
       }

@@ -881,6 +881,8 @@ async function saveSettings() {
       webhook: $("sWebhook").value,
       bot_token: $("sBotToken").value,
       chat_id: $("sChatId").value,
+      bark_key: $("sBarkKey").value,
+      bark_server: $("sBarkServer").value,
     }),
   });
   savedChannel = $("sChannel").value;
@@ -890,11 +892,11 @@ async function saveSettings() {
 }
 
 let savedChannel = "none";
-const SECRET_FIELDS = { sSendkey: "sendkey", sToken: "token", sWecomWebhook: "wecom_webhook", sWebhook: "webhook", sBotToken: "bot_token", sChatId: "chat_id" };
+const SECRET_FIELDS = { sSendkey: "sendkey", sToken: "token", sWecomWebhook: "wecom_webhook", sWebhook: "webhook", sBotToken: "bot_token", sChatId: "chat_id", sBarkKey: "bark_key", sBarkServer: "bark_server" };
 const SECRET_PLACEHOLDERS = {
   sSendkey: "SCT 开头的一串", sToken: "在 pushplus.plus 复制",
   sWecomWebhook: "https://qyapi.weixin.qq.com/…", sWebhook: "https://…",
-  sBotToken: "", sChatId: "",
+  sBotToken: "", sChatId: "", sBarkKey: "Bark app 里复制的 Key", sBarkServer: "留空用官方 api.day.app",
 };
 
 function refreshSecretHints(notify) {

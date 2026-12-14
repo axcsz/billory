@@ -222,10 +222,11 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <option value="pushplus">PushPlus</option>
           <option value="wecom">企业微信群机器人</option>
           <option value="telegram">Telegram</option>
+          <option value="bark">Bark</option>
           <option value="webhook">通用 Webhook</option>
         </select>
       </label>
-      <label data-channel-field="serverchan pushplus wecom telegram webhook">通知时间
+      <label data-channel-field="serverchan pushplus wecom telegram bark webhook">通知时间
         <input type="time" id="sNotifyTime" name="notify_time" step="300" value="09:00">
       </label>
       </div>
@@ -255,8 +256,18 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <button class="btn ghost danger-text clear-secret" type="button" data-clear="chat_id" hidden>清除 Chat ID</button>
         </div>
       </div>
-      <p class="muted small" data-channel-field="serverchan pushplus wecom telegram webhook">密钥保存后不回显，留空就是不改；填错了点「清除」删掉重填。企业微信和 Webhook 地址分开存，切换渠道不会串。每天到设定的时间检查一次，有到期的汇总发一条（5 分钟一档）。</p>
-      <div class="dialog-actions left" data-channel-field="serverchan pushplus wecom telegram webhook">
+      <div class="grid2" data-channel-field="bark">
+        <div class="field"><label for="sBarkKey">Bark Key</label>
+          <span class="input-wrap"><input type="password" id="sBarkKey" name="bark_key" autocomplete="off" spellcheck="false" autocapitalize="off"><button class="btn ghost toggle-secret" type="button" data-toggle="sBarkKey" aria-pressed="false">显示</button></span>
+          <button class="btn ghost danger-text clear-secret" type="button" data-clear="bark_key" hidden>清除 Bark Key</button>
+        </div>
+        <div class="field"><label for="sBarkServer">Bark 服务器</label>
+          <input type="password" id="sBarkServer" name="bark_server" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <button class="btn ghost danger-text clear-secret" type="button" data-clear="bark_server" hidden>清除 Bark 服务器</button>
+        </div>
+      </div>
+      <p class="muted small" data-channel-field="serverchan pushplus wecom telegram bark webhook">密钥保存后不回显，留空就是不改；填错了点「清除」删掉重填。企业微信和 Webhook 地址分开存，切换渠道不会串。每天到设定的时间检查一次，有到期的汇总发一条（5 分钟一档）。</p>
+      <div class="dialog-actions left" data-channel-field="serverchan pushplus wecom telegram bark webhook">
         <button class="btn" type="button" id="testNotifyBtn">测试提醒</button>
         <button class="btn" type="button" id="runRemindersBtn">检查到期</button>
       </div>

@@ -553,6 +553,8 @@ test("属性·渠道业务失败不判成功（Telegram ok:false 等）", async 
     [{ channel: "serverchan", sendkey: "t" }, { code: 40001, message: "x" }, false],
     [{ channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/x" }, { errcode: 93000, errmsg: "x" }, false],
     [{ channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/x" }, { errcode: 0 }, true],
+    [{ channel: "bark", bark_key: "k" }, { code: 400, message: "bad key" }, false],
+    [{ channel: "bark", bark_key: "k" }, { code: 200, message: "success" }, true],
   ];
   for (const [config, payload, ok] of cases) {
     const restore = mockFetch(async () => Response.json(payload));
