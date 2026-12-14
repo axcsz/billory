@@ -282,7 +282,7 @@ function renderList() {
     if (isBuyout(s)) {
       const meta = [
         `<span class="expiry">购买 ${esc(shortDate(s.start_date))}</span>`,
-        [s.category ? esc(s.category) : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join(" · "),
+        [s.category ? esc(s.category) : "", s.payment_method ? esc(s.payment_method) : "", s.notes ? esc(s.notes) : ""].filter(Boolean).join("·"),
       ].filter(Boolean).join(" · ");
       return `
       <article class="item buyout">
@@ -903,9 +903,6 @@ function refreshSecretHints(notify) {
   for (const [id, key] of Object.entries(SECRET_FIELDS)) {
     $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改" : SECRET_PLACEHOLDERS[id];
   }
-  document.querySelectorAll("[data-clear]").forEach((btn) => {
-    btn.hidden = !notify[`has_${btn.dataset.clear}`];
-  });
 }
 
 async function openSettings() {
@@ -964,27 +961,6 @@ document.querySelectorAll("[data-toggle]").forEach((btn) => {
   });
 });
 
-// 清除已保存的密钥/地址：传 null 表示删除（留空只是不修改）。渠道保持已保存的那个，不顺带改设置。
-document.querySelectorAll("[data-clear]").forEach((btn) => {
-  btn.addEventListener("click", async (e) => {
-    e.preventDefault();
-    if (!(await askConfirm(`确定${btn.textContent}吗？清掉后提醒发不出去，要重新填。`, "清除", true))) return;
-    btn.disabled = true;
-    try {
-      await api("/api/settings", {
-        method: "POST",
-        body: JSON.stringify({ channel: savedChannel, [btn.dataset.clear]: null }),
-      });
-      const data = await api("/api/settings");
-      refreshSecretHints(data.notify);
-      settingsNotice("已清除，填好后保存设置。");
-    } catch (err) {
-      settingsNotice(err.message, true);
-    } finally {
-      btn.disabled = false;
-    }
-  });
-});
 
 let settingsInFlight = false;
 $("settingsForm").addEventListener("submit", async (e) => {
