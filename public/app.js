@@ -102,8 +102,8 @@ function avatar(sub) {
 }
 
 
-// 分类列表只在 index.html 的标签单选里维护一份，这里派生，避免两处改漏一处
-const CATEGORIES = [...document.querySelectorAll('input[name="fCategory"]')].map((o) => o.value).filter((v) => v && v !== "__custom__");
+// 分类列表只在 index.html 的下拉选项里维护一份，这里派生，避免两处改漏一处
+const CATEGORIES = [...$("fCategory").options].map((o) => o.value).filter((v) => v && v !== "__custom__");
 const isBuyout = (s) => s.type === "buyout";
 // 图标加载完淡入、失败移除露出首字头像（load/error 不冒泡，用捕获阶段委托）
 document.addEventListener("load", (e) => {
@@ -596,21 +596,18 @@ function syncPriceLimits() {
 }
 $("fCurrency").addEventListener("change", syncPriceLimits);
 
-function selectedCategory() {
-  return document.querySelector('input[name="fCategory"]:checked')?.value || "";
-}
 function syncCategoryCustom() {
-  $("customCategoryLabel").hidden = selectedCategory() !== "__custom__";
+  $("customCategoryLabel").hidden = $("fCategory").value !== "__custom__";
 }
-document.querySelectorAll('input[name="fCategory"]').forEach((r) => r.addEventListener("change", () => {
+$("fCategory").addEventListener("change", () => {
   syncCategoryCustom();
-  if (selectedCategory() === "__custom__") $("fCategoryCustom").focus();
-}));
+  if ($("fCategory").value === "__custom__") $("fCategoryCustom").focus();
+});
 
 function categoryValue() {
-  return selectedCategory() === "__custom__"
+  return $("fCategory").value === "__custom__"
     ? ($("fCategoryCustom").value.trim() || "其他")
-    : selectedCategory();
+    : $("fCategory").value;
 }
 
 // 更多信息默认折叠; 编辑已有内容时自动展开, 不藏用户填过的东西
@@ -674,7 +671,7 @@ function openEdit(sub = null) {
   $("fId").value = sub ? sub.id : "";
   $("fName").value = sub ? sub.name : "";
   const catSel = categorySelection(sub ? sub.category : "", CATEGORIES);
-  document.querySelector(`input[name="fCategory"][value="${catSel.select}"]`).checked = true;
+  $("fCategory").value = catSel.select;
   $("fCategoryCustom").value = catSel.custom;
   syncCategoryCustom();
   $("fPrice").value = sub ? sub.price : "";
@@ -738,8 +735,8 @@ $("confirmDialog").addEventListener("cancel", (e) => { e.preventDefault(); settl
 let editSnapshot = "";
 let editOriginal = null;
 function editFormSnapshot() {
-  return ["fName","fCategoryCustom","fCurrency","fPrice","fStart","fCycle","fExpiry","fReminder","fPayment","fIconDomain","fNotes"]
-    .map((id) => $(id).value).join("\u0001") + "|" + selectedCategory() + "|" + $("fAutoRenew").checked + "|" + formType();
+  return ["fName","fCategory","fCategoryCustom","fCurrency","fPrice","fStart","fCycle","fExpiry","fReminder","fPayment","fIconDomain","fNotes"]
+    .map((id) => $(id).value).join("\u0001") + "|" + $("fAutoRenew").checked + "|" + formType();
 }
 async function closeEdit() {
   if (editFormSnapshot() !== editSnapshot

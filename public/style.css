@@ -172,26 +172,6 @@ label.check input {
   flex:1; min-width:0; padding:8px 14px;
   font-size:19px; font-weight:650; font-variant-numeric:tabular-nums;
 }
-/* 分类标签点选: 选中态与类型分段、顶栏页签同一种淡绿 */
-.category-switch { border:none; margin:14px 0; padding:0; display:flex; flex-wrap:wrap; gap:8px; }
-.category-switch legend { font-size:13.5px; font-weight:550; padding:0; margin-bottom:6px; flex-basis:100%; }
-.category-switch label {
-  position:relative;
-  min-height:40px; margin:0; display:inline-flex; align-items:center;
-  padding:8px 15px; border:1px solid color-mix(in srgb, var(--border-strong) 65%, var(--border));
-  border-radius:999px; color:var(--muted); font-size:14px; font-weight:400; cursor:pointer;
-  transition:background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out;
-}
-.category-switch input {
-  position:absolute; width:1px; height:1px; min-height:0; margin:0; padding:0;
-  border:0; opacity:0;
-}
-.category-switch label:has(input:checked) {
-  background:color-mix(in srgb, var(--primary) 10%, var(--card));
-  border-color:var(--primary); color:var(--text); font-weight:650;
-}
-.category-switch label:has(input:focus-visible) { border-color:var(--primary); }
-@media (hover:hover) { .category-switch label:hover { border-color:var(--border-strong); color:var(--text); } }
 /* 更多信息折叠行: 标题样式与其它分组标题一致, 整行可点 */
 .more-toggle {
   display:flex; align-items:center; gap:10px; width:100%; min-height:44px;
@@ -759,3 +739,10 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   h1 { font-size:19px; }
 }
 #settingsDialog .dialog-actions.left .file-btn { display:flex; align-items:center; justify-content:center; }
+
+/* 手机端添加/编辑表单: 取消/保存不吸底, 跟着表单滚到底 (xiaobai 定) */
+@media (max-width:640px) {
+  #editDialog .dialog-actions.sticky {
+    position:static; margin:20px 0 0; padding:14px 0 0;
+  }
+}
