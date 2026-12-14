@@ -24,7 +24,7 @@ export function priceText(amount, currency) {
 }
 
 export function cycleLabel(months) {
-  return { 1: "月", 3: "季", 6: "半年", 12: "年", 24: "2年", 36: "3年", 60: "5年" }[months] || `${months}个月`;
+  return { 1: "月", 3: "季", 6: "半年", 12: "年", 24: "2年", 36: "3年", 48: "4年", 60: "5年" }[months] || `${months}个月`;
 }
 
 // anchorDay 是续费锚点日（1–31）：1月31日续到2月28日后下次回3月31日，不漂移
