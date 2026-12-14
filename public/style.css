@@ -515,7 +515,9 @@ html[data-layout="compact"] .item-actions .btn { min-height:36px; padding:5px 13
   padding:0 0 2px; border-bottom:none;
   font-size:12.5px; letter-spacing:.07em;
 }
-#settingsDialog label, #settingsDialog .field { margin:12px 0 0; }
+#settingsDialog label, #settingsDialog .field { margin:14px 0 0; }
+#settingsDialog .grid2 { gap:0 14px; }
+#settingsDialog .grid2 .field { margin-top:14px; }
 #settingsDialog label input, #settingsDialog label select, #settingsDialog .field input {
   background:color-mix(in srgb, var(--bg) 45%, var(--card));
   border-color:var(--border);
@@ -531,7 +533,7 @@ html[data-layout="compact"] .item-actions .btn { min-height:36px; padding:5px 13
   min-height:34px; padding:4px 10px; font-size:13px; color:var(--accent-text); font-weight:600;
 }
 #settingsDialog .btn.clear-secret {
-  margin:4px 0 0 -10px; min-height:34px; font-size:13px;
+  margin:2px 0 -6px -10px; min-height:32px; padding-top:2px; padding-bottom:2px; font-size:13px;
 }
 #settingsDialog .muted.small { margin:14px 0 0; font-size:12.5px; line-height:1.65; }
 #settingsDialog .dialog-actions.left {
