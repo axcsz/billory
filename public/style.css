@@ -706,3 +706,4 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   .top-sep { margin:0 3px; }
   h1 { font-size:19px; }
 }
+#settingsDialog .dialog-actions.left .file-btn { display:flex; align-items:center; justify-content:center; }
