@@ -678,3 +678,9 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   .topbar > div:first-child { justify-self:start; }
   .top-actions { justify-self:end; }
 }
+
+/* 设置页保存按钮: 去掉弹窗时代的负边距, 手机整行大按钮 */
+#settingsDialog .dialog-actions.sticky { margin:20px 0 0; border-top:1px solid var(--border); }
+@media (max-width:640px) {
+  #settingsDialog .dialog-actions.sticky .btn { flex:1; min-height:50px; font-size:16px; }
+}
