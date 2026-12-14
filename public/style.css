@@ -36,7 +36,7 @@ html[data-theme="mono"][data-mode="dark"]{color-scheme:dark;--bg:#000;--card:#1c
 * { box-sizing: border-box; }
 button, input, select, textarea { font-family: inherit; }
 [hidden] { display: none !important; }
-html { -webkit-tap-highlight-color: transparent; }
+html { scrollbar-gutter: stable; } html { -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text);
   font: 15px/1.55 "Inter Variable", "Noto Sans SC Variable", sans-serif;
@@ -658,7 +658,7 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
 
 /* 设置改页面切换: 不再弹窗, 整页显示, 限宽居中 */
 .settings-view { padding-bottom:8px; }
-.settings-title { margin:2px 0 4px; font-size:22px; font-weight:700; letter-spacing:-.01em; }
+.settings-title { margin:2px 0 4px; font-size:18px; font-weight:700; letter-spacing:-.01em; }
 #settingsDialog { background:transparent; }
 #settingsDialog .dialog-actions.sticky {
   position:sticky; bottom:0; padding:12px 0 calc(12px + env(safe-area-inset-bottom));
@@ -793,3 +793,11 @@ html[data-layout="compact"] .mini-stats { min-height:52px; }
 .auth .input-wrap { position:relative; display:block; }
 .auth .input-wrap input { padding-right:66px; }
 .auth .toggle-secret { position:absolute; right:5px; top:50%; transform:translateY(-50%); margin:0; min-height:40px; padding:4px 10px; font-size:13px; color:var(--accent-text); font-weight:600; }
+
+/* 三页大小统一: 设置字号与首页/订阅正文同档, 首页辅助字提一档 */
+@media (min-width:1024px) {
+  #settingsDialog label, #settingsDialog .field { font-size:14px; }
+  #settingsDialog label input, #settingsDialog label select, #settingsDialog .field input { font-size:15px; }
+  .calc-note { font-size:13px; }
+  .chart-sub { font-size:13px; }
+}
