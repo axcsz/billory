@@ -230,12 +230,12 @@ label.check input {
 .summary-side { display:flex; flex-direction:column; min-width:0; }
 .mini-stats { display:grid; grid-template-columns:repeat(3, 1fr); min-height:60px; }
 .mini-stat {
-  appearance:none; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1px;
-  padding:6px 14px; border:none; border-left:1px solid var(--border); border-radius:0;
+  appearance:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+  padding:6px 4px; border:none; border-left:1px solid var(--border); border-radius:0;
   background:transparent; color:var(--text); font:inherit; cursor:pointer; text-align:left;
   transition:background-color .15s ease-out;
 }
-.mini-stat:first-child { border-left:none; padding-left:2px; }
+.mini-stat:first-child { border-left:none; }
 .mini-label { font-size:12.5px; color:var(--muted); white-space:nowrap; }
 .mini-stat strong { font-size:21px; font-weight:700; line-height:1.2; }
 .mini-stat.warn strong { color:var(--warn); }
@@ -706,7 +706,13 @@ html[data-layout="compact"] .list { gap:0; }
 /* 各币种汇总行 */
 .currency-summary { margin-top:10px; display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; }
 .currency-summary[hidden] { display:none; }
-@media (min-width: 768px) { .currency-summary { grid-template-columns:repeat(3, 1fr); } }
+@media (min-width: 768px) {
+  .currency-summary { grid-template-columns:repeat(3, 1fr); }
+  .currency-summary[data-count="2"], .currency-summary[data-count="4"] { grid-template-columns:repeat(2, 1fr); }
+}
+@media (max-width: 767px) {
+  .currency-summary[data-count="3"] .currency-row:last-child { grid-column:span 2; }
+}
 .currency-row {
   display:flex; flex-direction:column; align-items:flex-start; gap:6px; width:100%;
   padding:11px 12px; border:1.5px solid transparent; border-radius:12px;
