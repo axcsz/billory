@@ -34,11 +34,12 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <h1><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>Billory</h1>
         <p class="subtitle" id="subtitle">订阅助手</p>
       </div>
-      <nav class="page-nav" id="pageNav" hidden aria-label="页面">
-        <button type="button" data-page="home" class="active" aria-pressed="true">首页</button>
-        <button type="button" data-page="subs" aria-pressed="false">订阅</button>
-      </nav>
       <div class="top-actions" id="topActions" hidden>
+        <nav class="page-nav" id="pageNav" hidden aria-label="页面">
+          <button type="button" data-page="home" class="active" aria-pressed="true">首页</button>
+          <button type="button" data-page="subs" aria-pressed="false">订阅</button>
+        </nav>
+        <span class="top-sep" aria-hidden="true"></span>
         <button class="btn ghost" id="themeBtn" type="button">外观</button>
         <button class="btn ghost" id="settingsBtn" type="button">设置</button>
         <button class="btn ghost" id="logoutBtn" type="button">退出</button>

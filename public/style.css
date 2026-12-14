@@ -684,3 +684,25 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
 @media (max-width:640px) {
   #settingsDialog .dialog-actions.sticky .btn { flex:1; min-height:50px; font-size:16px; }
 }
+
+/* 页签并入操作栏: 五个按钮同一样式, 当前页淡色底 */
+@media (min-width:721px) { .topbar { display:flex; } }
+.top-actions { align-items:center; gap:2px; }
+.page-nav { display:inline-flex; gap:2px; padding:0; background:transparent; border-radius:0; }
+.page-nav button {
+  min-height:38px; padding:8px 12px; border-radius:8px;
+  color:var(--muted); font-size:14px; font-weight:400;
+}
+.page-nav button.active {
+  background:color-mix(in srgb, var(--primary) 12%, var(--card));
+  color:var(--accent-text); font-weight:650; box-shadow:none;
+}
+@media (hover:hover) { .page-nav button:hover { color:var(--text); background:color-mix(in srgb, var(--text) 5%, transparent); } }
+.top-sep { width:1px; height:18px; margin:0 6px; background:var(--border-strong); opacity:.6; }
+@media (max-width:720px) {
+  .page-nav { order:0; width:auto; }
+  .page-nav button { flex:none; padding:7px 9px; font-size:13.5px; }
+  .top-actions .btn.ghost { padding:7px 9px; font-size:13.5px; }
+  .top-sep { margin:0 3px; }
+  h1 { font-size:19px; }
+}
