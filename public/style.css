@@ -568,3 +568,11 @@ input[type="time"], input[type="date"] {
 input[type="time"]::-webkit-date-and-time-value,
 input[type="date"]::-webkit-date-and-time-value { text-align:left; }
 label, .field { min-width:0; }
+
+/* 设置页手机间距: 双列网格叠一列时改普通流, 和渠道/时间同节奏 */
+@media (max-width:640px) {
+  #settingsDialog .grid2 { display:block; }
+  #settingsDialog .btn.clear-secret {
+    display:flex; min-height:30px; margin:0 0 -10px -10px; padding-top:4px; padding-bottom:0;
+  }
+}
