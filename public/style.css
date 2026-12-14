@@ -673,3 +673,8 @@ html[data-layout="compact"] .item-meta, html[data-layout="compact"] .progress-ro
   .page-nav button { flex:1; }
   .subtitle { display:none; }
 }
+@media (min-width:721px) {
+  .topbar { display:grid; grid-template-columns:1fr auto 1fr; }
+  .topbar > div:first-child { justify-self:start; }
+  .top-actions { justify-self:end; }
+}
