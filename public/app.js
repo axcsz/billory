@@ -852,11 +852,21 @@ $("list").addEventListener("click", async (e) => {
 
 // ---------- 设置 ----------
 
+const CHANNEL_HINTS = {
+  none: "不推送，只在页面里看到期。",
+  serverchan: "在 Server酱 官网复制 SendKey 填进来，提醒推到微信。",
+  pushplus: "在 pushplus.plus 复制 Token 填进来，提醒推到微信。",
+  wecom: "企业微信群里添加群机器人，把它的 Webhook 地址填进来。",
+  telegram: "用 BotFather 建机器人拿到 Bot Token，再填接收消息的 Chat ID。",
+  bark: "打开 Bark app 复制 Key 填进来；服务器留空用官方的。",
+  webhook: "到期时向这个地址 POST 一条 JSON，里面有 title 和 body。",
+};
 function syncChannelFields() {
   const channel = $("sChannel").value;
   document.querySelectorAll("[data-channel-field]").forEach((el) => {
     el.hidden = !el.dataset.channelField.split(" ").includes(channel);
   });
+  $("channelHint").textContent = CHANNEL_HINTS[channel] || "";
 }
 $("sChannel").addEventListener("change", syncChannelFields);
 

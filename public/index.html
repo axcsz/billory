@@ -261,7 +261,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <input type="password" id="sBarkServer" name="bark_server" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off">
         </div>
       </div>
-      <p class="muted small" data-channel-field="serverchan pushplus wecom telegram bark webhook">密钥保存后不回显，留空就是不改，填错了直接输入新的覆盖。企业微信和 Webhook 地址分开存，切换渠道不会串。每天到设定的时间检查一次，有到期的汇总发一条（5 分钟一档）。</p>
+      <p class="muted small" id="channelHint"></p>
       <div class="dialog-actions left" data-channel-field="serverchan pushplus wecom telegram bark webhook">
         <button class="btn" type="button" id="testNotifyBtn">测试提醒</button>
         <button class="btn" type="button" id="runRemindersBtn">检查到期</button>
