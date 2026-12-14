@@ -1157,12 +1157,12 @@ for (const id of ["sNewPassword", "sNewPasswordConfirm"]) {
 }
 $("changePasswordBtn").addEventListener("click", async () => {
   if (!$("sCurrentPassword").value) {
-    settingsNotice("请输入当前密码。", true);
+    toast("请输入当前密码");
     $("sCurrentPassword").focus();
     return;
   }
   if ($("sNewPassword").value.length < 8) {
-    settingsNotice("新密码至少 8 位。", true);
+    toast("新密码至少 8 位");
     $("sNewPassword").focus();
     return;
   }
@@ -1183,9 +1183,9 @@ $("changePasswordBtn").addEventListener("click", async () => {
     $("sCurrentPassword").value = "";
     $("sNewPassword").value = "";
     $("sNewPasswordConfirm").value = "";
-    settingsNotice("密码已修改，其他设备需要重新登录。");
+    toast("密码已修改，其他设备需要重新登录");
   } catch (err) {
-    settingsNotice(err.message, true);
+    toast(err.message);
   } finally {
     setBusy($("changePasswordBtn"), false);
   }
