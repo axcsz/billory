@@ -2,7 +2,7 @@
   "name": "billory",
   "version": "1.0.0",
   "private": true,
-  "description": "管理自己 app/软件会员订阅的 Cloudflare 小工具：到期提醒、续费顺延、花费统计。",
+  "description": "自部署订阅提醒工具：记录会员到期日，按币种统计支出并发送提醒。",
   "type": "module",
   "engines": {
     "node": ">=22"

@@ -11,11 +11,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Billory">
-<script>// 列表请求和样式/脚本下载并行跑，不等 app.js 加载完才开始；没登录时返回 401，app.js 再走登录流程
+<script>// 列表请求与资源下载并行；未登录返回 401
 window.__bootSubs=fetch("/api/subscriptions").then(async r=>({status:r.status,data:await r.json().catch(()=>({}))})).catch(()=>null)</script>
 <script>try{var d=document.documentElement,t=localStorage.getItem("sm-theme"),l=localStorage.getItem("sm-layout"),m=localStorage.getItem("sm-color-mode");
-if(t==="compact"){t="fresh";if(!l)l="compact"} // 旧版紧凑是主题, 迁移成布局
-if(!["fresh","warm","ocean"].includes(t))t="fresh"; // 旧账本/深色高级已删, 迁移到清爽现代
+if(t==="compact"){t="fresh";if(!l)l="compact"} // 旧紧凑主题迁移为布局
+if(!["fresh","warm","ocean"].includes(t))t="fresh"; // 旧主题迁移为翡翠绿
 if(!["comfortable","compact"].includes(l))l="comfortable";
 if(!["light","dark","system"].includes(m))m="system";
 d.dataset.theme=t;d.dataset.layout=l;d.dataset.colorMode=m;
@@ -64,7 +64,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <div class="summary-hero">
             <span class="summary-head"><span class="stat-label" id="statLabel">每月支出</span><button class="home-add" id="homeAddBtn" type="button">+ 添加</button></span>
             <span class="hero-amount"><span class="stat-num hero-num" id="statMonthly">—</span></span>
-            <p class="summary-yearly"><svg class="mini-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="statYearly">一年约 —</span></p>
+            <p class="summary-yearly"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="statYearly">一年约 —</span></p>
           </div>
           <div class="summary-side">
             <div class="mini-stats">
@@ -72,7 +72,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
               <button class="mini-stat warn" type="button" data-stat-filter="soon" aria-pressed="false"><span class="mini-label">7 天内到期</span><strong id="statSoon">—</strong></button>
               <button class="mini-stat danger" type="button" data-stat-filter="expired" aria-pressed="false"><span class="mini-label">已过期</span><strong id="statExpired">—</strong></button>
             </div>
-            <button type="button" class="summary-next" id="statNext" hidden></button>
+            <button type="button" class="summary-next" id="statNext" data-stat-filter="soon" hidden></button>
           </div>
         </div>
         <div class="currency-summary" id="currencySummary" hidden></div>

@@ -32,6 +32,6 @@ jobs:
       - name: 语法检查 + 运行测试
         run: npm run check
 
-      # wrangler 配置/打包错误在 PR 阶段就暴露，别等合并部署才红
+      # PR 阶段验证 Wrangler 配置与打包
       - name: 验证 Worker 打包
         run: npx --no-install wrangler deploy --dry-run

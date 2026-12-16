@@ -1,11 +1,11 @@
 # 安全说明
 
-Billory 是单人自部署工具，数据只在部署者自己的 Cloudflare 账号里。设计取舍写清楚，方便部署前判断：
+Billory 是单人自部署工具，数据只在部署者自己的 Cloudflare 账号里。
 
-- **登录**：密码用 PBKDF2（10 万次迭代）哈希存储；会话令牌在库里只存 SHA-256，Cookie 为 HttpOnly + SameSite=Lax，https 下带 `__Host-` 前缀防兄弟子域名覆盖。登录与改密码都有 15 分钟 10 次的尝试限速（IPv6 按 /64 网段计）。
-- **提醒渠道密钥**（Bot Token、SendKey、Webhook 地址等）：整份配置 AES-GCM 加密存在 D1 的 settings 表里，钥匙只在 Worker Secret 里、不进数据库（首次部署时流水线自动生成，或部署者自备 GitHub Secret `NOTIFY_ENCRYPTION_KEY`）。D1 数据单独泄露读不出密钥；但 Cloudflare Token 泄露仍能部署 Worker 读到钥匙，请按 README 给 Token 最小权限并设过期时间。
-- **图标**：为了显示 app 图标，服务端会把订阅名字发给 Apple iTunes 搜索接口、把域名请求到对应官网的 favicon。介意的话可以在编辑里留空域名并改个不含真实 app 名的名字，或不用图标功能（取不到就显示首字头像）。图标响应只接受位图类型并限长、限重定向。
-- **传输与页面**：http 自动跳 https；页面带 CSP（只放行本站资源）、frame-ancestors 'none'、HSTS；API 有 Origin 检查防兄弟子站 CSRF。
-- **备份文件**：导出的 JSON 含全部订阅数据（不含登录密码和提醒密钥），请当私人文件保管。
+- **登录**：密码用 PBKDF2（10 万次迭代）哈希存储；会话令牌在库里只存 SHA-256。Cookie 为 HttpOnly + SameSite=Lax，HTTPS 下带 `__Host-` 前缀防兄弟子域名覆盖。登录与改密码都有 15 分钟 10 次的尝试限速，IPv6 按 /64 网段计。
+- **提醒渠道密钥**：通过 GitHub Actions 部署时，工作流会生成 `NOTIFY_ENCRYPTION_KEY` 并写入 Worker Secret，提醒配置随后用 AES-GCM 加密存入 D1。不要删除或更换这把钥匙，否则已加密配置无法读取；确需恢复时应写回原钥匙，或重新填写提醒设置。本地或手动部署若没配钥匙，提醒配置会明文保存。
+- **图标**：显示图标时，服务端会把订阅名发给 Apple iTunes 搜索接口；查不到时，会把手填或按名称匹配的域名发给官网、DuckDuckGo 或 Google 的 favicon 服务。当前没有关闭图标请求的开关。图标响应只接受限长位图，并限制重定向。
+- **传输与页面**：非本地 HTTP 请求会跳转 HTTPS。页面设置 CSP、HSTS 和 `frame-ancestors 'none'`；带异源 Origin 的非 GET/HEAD API 请求会被拒绝。
+- **备份文件**：导出的 JSON 含未删除的订阅数据，不含登录密码和提醒密钥，请当私人文件保管。
 
-发现漏洞请在 GitHub 仓库开 issue（不要附带真实密钥/数据），或私下联系仓库维护者。
+发现漏洞时，优先使用 GitHub 的私密漏洞报告；若仓库未启用，再私下联系维护者。不要在公开 issue 里附带漏洞细节、真实密钥或数据。

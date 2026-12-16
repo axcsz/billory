@@ -1,8 +1,8 @@
 import { addMonths, addDays, diffDays, periodMonths, normalizeCurrency, isSupportedCurrency, CURRENCY_SYMBOLS } from "../public/logic.js";
-export { addMonths, addDays, diffDays, periodMonths, normalizeCurrency };
+export { addMonths, diffDays, periodMonths, normalizeCurrency };
 
-// Billory（订阅账本）：Cloudflare Workers + D1
-// 管理自己 app/软件会员订阅，到期前通过推送渠道提醒续费/关自动续费。
+// Billory（订阅助手）：管理个人会员订阅，到期前提醒。
+const NOTIFY_KEYS = ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"];
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -40,15 +40,10 @@ const SCHEMA = [
   )`,
 ];
 
-// 结构版本：迁移做完在 settings 里留个标记。以前每个请求都把建表+补列+币种迁移
-// 四步顺序跑一遍（冷 isolate 时每步都是一次 D1 往返，线上实测单个接口约 650ms）；
-// 现在热 isolate 直接跳过，冷 isolate 只查一次标记，标记对上就不再跑迁移。
-// 以后改表结构时把版本号 +1，老库会自动补跑下面的迁移。
+// 数据库结构版本；改表结构时递增，老库自动迁移。
 const SCHEMA_VERSION = "3";
-// 一个部署只有一个数据库、改结构必然重新部署（新 isolate），所以热 isolate 用布尔标记
-// 直接跳过，连版本标记都不查（env.DB 对象在请求间不保证是同一个，按它缓存靠不住）。
+// 热 isolate 跳过迁移；env.DB 跨请求不保证是同一对象，不能按它缓存。
 let schemaReady = false;
-// 仅供测试：同一进程里换了个新假数据库时清掉标记，逼它重新建表
 export function resetSchemaCacheForTests() { schemaReady = false; }
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -56,23 +51,22 @@ async function ensureSchema(env) {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'schema_version'").first();
     if (row && row.value === SCHEMA_VERSION) { schemaReady = true; return; }
   } catch (err) {
-    // 只吞「settings 表还不存在」（新库）；其他错误抛出去，别带着坏库继续跑
+    // 新库尚无 settings 表时继续建表，其他错误抛出。
     if (!/no such table/i.test(err.message || "")) throw err;
   }
   await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)));
-  // 老库补列：只忽略「列已存在」，其他失败必须抛错——否则下面会写上迁移完成标记，
-  // 之后永远跳过迁移，整站写入永久 500 只能手动修库
+  // 补列只忽略“列已存在”，其他错误抛出，避免误写迁移完成标记。
   const addColumn = async (sql) => {
     try { await env.DB.prepare(sql).run(); }
     catch (err) { if (!/duplicate column/i.test(err.message || "")) throw err; }
   };
   await addColumn("ALTER TABLE subscriptions ADD COLUMN icon_domain TEXT NOT NULL DEFAULT ''");
   await addColumn("ALTER TABLE subscriptions ADD COLUMN type TEXT NOT NULL DEFAULT 'subscription'");
-  // anchor_day：续费锚点日。1月31日月付续到2月28日后，锚点仍记 31，下次回到 3月31日不漂移
+  // anchor_day 保存续费锚点，避免月末日期漂移。
   await addColumn("ALTER TABLE subscriptions ADD COLUMN anchor_day INTEGER NOT NULL DEFAULT 0");
-  // 软删除：删错可撤销恢复原条目（提醒记录/历史不断档），30 天后真删
+  // deleted_at 用于软删除和撤销恢复。
   await addColumn("ALTER TABLE subscriptions ADD COLUMN deleted_at INTEGER");
-  // reminder_log 占位确认：claimed_at/sent 让崩溃后未确认的占位能被回收重发
+  // claimed_at/sent 用于回收未确认的提醒占位。
   await addColumn("ALTER TABLE reminder_log ADD COLUMN claimed_at INTEGER NOT NULL DEFAULT 0");
   await addColumn("ALTER TABLE reminder_log ADD COLUMN sent INTEGER NOT NULL DEFAULT 1");
   await env.DB.batch([
@@ -80,10 +74,9 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_login_attempts_time ON login_attempts (attempted_at)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscriptions_status_expiry ON subscriptions (status, type, expiry_date)"),
-    // 老数据锚点按现有到期日补（漂移过的只能从现在起不再继续漂）
     env.DB.prepare("UPDATE subscriptions SET anchor_day = CAST(substr(expiry_date, 9, 2) AS INTEGER) WHERE anchor_day = 0 AND type = 'subscription'"),
   ]);
-  // 老库迁移：currency 以前存符号（¥），统一改存币种代码（CNY）；一条 CASE WHEN 合并，冷启动只写一次
+  // 将旧币种符号迁移为币种代码。
   await env.DB.prepare(`UPDATE subscriptions SET currency = CASE
       WHEN currency IN ('¥', '￥', '元', 'RMB', '') THEN 'CNY'
       WHEN currency = '$' THEN 'USD'
@@ -94,7 +87,7 @@ async function ensureSchema(env) {
       WHEN currency = 'NT$' THEN 'TWD'
       ELSE currency END
     WHERE currency IN ('¥', '￥', '元', 'RMB', '', '$', '€', '£', 'JP¥', '円', 'HK$', 'NT$')`).run();
-  // 写完成标记前核对必需列齐全，缺列就不写标记、下次请求重试迁移
+  // 必需列齐全后才写迁移完成标记。
   const cols = await env.DB.prepare("PRAGMA table_info(subscriptions)").all();
   const names = new Set(cols.results.map((c) => c.name));
   for (const required of ["icon_domain", "type", "anchor_day", "deleted_at"]) {
@@ -106,7 +99,7 @@ async function ensureSchema(env) {
   schemaReady = true;
 }
 
-// 规范化图标域名：只允许普通域名，拒绝 IP / localhost / 带路径端口的输入
+// 规范化图标域名，只保留普通域名，拒绝 IP 和本地地址。
 export function normalizeIconDomain(input) {
   let s = String(input || "").trim().toLowerCase();
   s = s.replace(/^https?:\/\//, "").split(/[\/?#]/)[0].replace(/:\d+$/, "").replace(/\.$/, "");
@@ -116,22 +109,22 @@ export function normalizeIconDomain(input) {
   return s;
 }
 
-// 从 App Store 搜索结果里挑名字对得上的 app，避免拿错图标
+// 从 App Store 结果中匹配同名应用图标。
 export function pickAppStoreIcon(name, results) {
   const norm = (t) => String(t || "").toLowerCase().replace(/[\s\-_:：·・+＋()（）【】\[\]]/g, "");
   let target = norm(name);
-  // 后缀循环剥干净：「爱奇艺会员年卡」要剥两层才对得上「爱奇艺」
+  // 循环去掉会员、年卡等后缀后再匹配。
   let prev;
   do { prev = target; target = target.replace(/(会员|vip|plus|订阅|年卡|月卡)$/i, ""); } while (target && target !== prev);
   if (!target) target = norm(name);
   if (!target) return "";
   const usable = (results || []).filter((r) => r.artworkUrl100);
-  // 先找完全同名的：「微信」不能拿排在前面的「微信读书」图标
+  // 优先完全同名，避免误用相近应用的图标。
   const exact = usable.find((r) => norm(r.trackName) === target);
   if (exact) return exact.artworkUrl100.replace("100x100bb", "256x256bb");
   for (const r of usable) {
     const track = norm(r.trackName);
-    // 只认「结果名以订阅名开头」：反过来会让「QQ音乐」匹配上「QQ」的图标
+    // 只接受以订阅名开头的商店结果，避免反向误配。
     if (track && track.startsWith(target)) {
       return r.artworkUrl100.replace("100x100bb", "256x256bb");
     }
@@ -139,8 +132,7 @@ export function pickAppStoreIcon(name, results) {
   return "";
 }
 
-// 图标只收位图：SVG 能带脚本，原样透传会在本站域名下执行（同源 XSS）；
-// octet-stream 也不收（分不清是图片还是别的），取不到就回退首字头像。
+// 图标只接受位图，避免 SVG 脚本同源执行；未知类型不透传。
 const ICON_TYPES = new Set([
   "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp",
   "image/x-icon", "image/vnd.microsoft.icon", "image/bmp", "image/avif",
@@ -154,33 +146,35 @@ function iconResponse(buf, type, maxAge) {
     headers: {
       "content-type": type,
       "cache-control": `private, max-age=${maxAge}`,
-      // 双保险：就算混进能执行的内容，sandbox 也让它在本站源下跑不起来
+      // sandbox 防止图标内容在本站源下执行。
       "content-security-policy": "sandbox",
       "x-content-type-options": "nosniff",
     },
   });
 }
 
-// 商店搜索接口在 Cloudflare 上取不到时, 常见软件直接用已核对的商店图标地址
+// 常见软件优先使用已核对的商店图标。
 const KNOWN_STORE_ICONS = {
   "1password": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/62/2d/24/622d2405-0125-5493-0a95-ea99ada9c60b/AppIcon-0-0-1x_U007epad-0-8-0-P3-85-220.png/256x256bb.jpg",
 };
+// 读取限长位图并生成图标响应。
+async function bitmapIconResponse(resp) {
+  const type = resp.ok && bitmapIconType(resp.headers.get("content-type"));
+  if (!type) return null;
+  const buf = await readLimitedBytes(resp, 512 * 1024);
+  return buf && buf.byteLength > 0 ? iconResponse(buf, type, 604800) : null;
+}
+
 async function fetchAppStoreIcon(name) {
   const known = KNOWN_STORE_ICONS[name.toLowerCase().replace(/\s+/g, "")];
   if (known) {
     try {
-      const img = await fetch(known, { signal: AbortSignal.timeout(6000) });
-      const type = bitmapIconType(img.headers.get("content-type"));
-      if (img.ok && type) {
-        const buf = await readLimitedBytes(img, 512 * 1024);
-        if (buf && buf.byteLength > 0) return iconResponse(buf, type, 604800);
-      }
+      const icon = await bitmapIconResponse(await fetch(known, { signal: AbortSignal.timeout(6000) }));
+      if (icon) return icon;
     } catch {}
   }
-  // 中国区优先；英文名再补查美区（Netflix、ChatGPT 等不在中国区上架）。
-  // 两区并行查、按中国区优先取结果，不再等中国区查不到才查美区；
-  // 每个外部请求都带超时，上游挂住时图标接口不跟着无限等。
-  const countries = /[\u4e00-\u9fff]/.test(name) ? ["CN", "US"] : ["CN", "US"];
+  // 并行查询中国区和美区，优先中国区结果；请求均设超时。
+  const countries = ["CN", "US"];
   const cleaned = name.replace(/(会员|plus|pro|高级版|专业版|付费版|订阅|vip|svip|premium)$/i, "").trim();
   const terms = [...new Set([name, cleaned].filter(Boolean))];
   const searches = await Promise.all(countries.flatMap((country) => terms.map(async (term) => {
@@ -193,25 +187,21 @@ async function fetchAppStoreIcon(name) {
     } catch { return ""; }
   })));
   for (const iconUrl of searches) {
-    // 图片地址由上游 JSON 决定，只认苹果图片域名，防被指向别处
+    // 只接受苹果图片域名。
     let host = "";
     try { host = new URL(iconUrl).hostname; } catch { continue; }
     if (!host.endsWith(".mzstatic.com")) continue;
     try {
-      const img = await fetch(iconUrl, { cf: { cacheTtl: 604800, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
-      if (!img.ok) continue;
-      const type = bitmapIconType(img.headers.get("content-type"));
-      if (!type) continue;
-      const buf = await readLimitedBytes(img, 512 * 1024);
-      if (buf && buf.byteLength > 0) {
-        return iconResponse(buf, type, 604800);
-      }
+      const icon = await bitmapIconResponse(await fetch(iconUrl, {
+        cf: { cacheTtl: 604800, cacheEverything: true }, signal: AbortSignal.timeout(4000),
+      }));
+      if (icon) return icon;
     } catch {}
   }
   return null;
 }
 
-// ---------- 日期工具（按 YYYY-MM-DD 纯日期计算，避免时区误差） ----------
+// 日期工具（YYYY-MM-DD）
 
 export function parseDate(str) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ""));
@@ -226,7 +216,7 @@ export function formatDate(d) {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
 }
 
-// Intl 格式化器建起来不便宜，按时区缓存复用（每个请求都要算今天）
+// 按时区缓存 Intl 日期格式化器。
 const dateFormatters = new Map();
 function dateFormatter(tz) {
   if (!dateFormatters.has(tz)) {
@@ -244,8 +234,7 @@ export function todayInTimezone(tz = "Asia/Shanghai", now = new Date()) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-// 每天推送时间（北京时间，5 分钟一档）：Cron 每 5 分钟醒一次，到点后 1 小时窗口内发送，
-// 窗口内失败可重试，错过窗口等第二天补发，不会全天反复重试打扰渠道。
+// 校验每日推送时间（北京时间，5 分钟一档）。
 export function normalizeNotifyTime(value) {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value ?? "").trim());
   if (!m || Number(m[2]) % 5 !== 0) return null;
@@ -262,7 +251,7 @@ export function isNotifyTimeDue(now, tz, notifyTime) {
   const cur = Number(parts.hour) * 60 + Number(parts.minute);
   const [h, min] = target.split(":").map(Number);
   const start = h * 60 + min;
-  // 跨午夜取模：23:55 的窗口是 23:55–00:55，不被午夜截成 5 分钟
+  // 到点后 1 小时内可发送，跨午夜窗口不截断。
   return ((cur - start + 1440) % 1440) < 60;
 }
 
@@ -272,8 +261,6 @@ export function parseReminderDays(str) {
     .filter((n) => Number.isInteger(n) && n >= 0 && n <= 365);
   return [...new Set(days)].sort((a, b) => b - a);
 }
-
-// ---------- 通用 ----------
 
 function json(data, status = 200, extraHeaders = {}) {
   const headers = new Headers({
@@ -293,7 +280,7 @@ function fail(message, status = 400) {
   return json({ ok: false, error: message }, status);
 }
 
-// 限长读二进制：超限直接放弃（图标用），不把大响应全量读进内存再查大小
+// 限长读取二进制响应，超限放弃。
 async function readLimitedBytes(res, limit) {
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > limit) return null;
@@ -316,7 +303,7 @@ async function readLimitedBytes(res, limit) {
   return buf;
 }
 
-// 限长读响应体：外部服务返回超大内容时只读前 limit 字节，不全量进内存
+// 限长读取文本响应，只保留前 limit 字节。
 async function readLimitedText(res, limit) {
   if (!res.body) return "";
   const reader = res.body.getReader();
@@ -327,7 +314,7 @@ async function readLimitedText(res, limit) {
       const { done, value } = await reader.read();
       if (done) break;
       if (size + value.byteLength > limit) {
-        // 只留 limit 字节：调用方靠长度判断超限，不能整块丢掉变成空 body
+        // 截断到 limit，保留长度供调用方判断超限。
         chunks.push(value.slice(0, limit - size));
         await reader.cancel().catch(() => {});
         break;
@@ -335,25 +322,29 @@ async function readLimitedText(res, limit) {
       size += value.byteLength;
       chunks.push(value);
     }
-  } catch { /* 读一半断了就用已读到的 */ }
+  } catch {}
   const buf = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
   let offset = 0;
   for (const c of chunks) { buf.set(c, offset); offset += c.byteLength; }
   return new TextDecoder().decode(buf);
 }
 
-function randomHex(bytes = 32) {
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomHex(bytes) {
   const arr = new Uint8Array(bytes);
   crypto.getRandomValues(arr);
-  return [...arr].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(arr);
 }
 
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(new Uint8Array(buf));
 }
 
-// PBKDF2 慢哈希存密码（Workers 上迭代上限 100000）；旧格式 salt:sha256 仍可验证，改密码后自动换新格式。
+// PBKDF2 密码哈希（Workers 迭代上限 100000）；兼容旧 SHA-256 格式。
 const PBKDF2_ITERATIONS = 100000;
 
 async function pbkdf2Hex(password, saltHex, iterations) {
@@ -362,7 +353,7 @@ async function pbkdf2Hex(password, saltHex, iterations) {
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256
   );
-  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(new Uint8Array(bits));
 }
 
 export async function hashPassword(password) {
@@ -370,7 +361,7 @@ export async function hashPassword(password) {
   return `pbkdf2$${PBKDF2_ITERATIONS}$${salt}$${await pbkdf2Hex(password, salt, PBKDF2_ITERATIONS)}`;
 }
 
-// 常量时间比较：哈希比对不泄露「前几位对了」的时序信息
+// 常量时间比较哈希，避免时序泄露。
 function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -393,7 +384,7 @@ export async function verifyPassword(password, stored) {
   return timingSafeEqual(await sha256Hex(salt + ":" + password), hash.toLowerCase());
 }
 
-// 旧格式（单次 SHA-256）或迭代数低于现行值的哈希，登录成功时顺手升级
+// 判断密码哈希是否需要升级。
 function passwordHashNeedsUpgrade(stored) {
   if (!stored?.startsWith("pbkdf2$")) return true;
   return parseInt(stored.split("$")[1], 10) < PBKDF2_ITERATIONS;
@@ -404,13 +395,7 @@ async function getSetting(env, key) {
   return row ? row.value : null;
 }
 
-async function setSetting(env, key, value) {
-  await env.DB.prepare(
-    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
-  ).bind(key, value).run();
-}
-
-// 带旧值校验的写（CAS）：读-改-写期间别人先写了就失败，调用方重读重试，不互相覆盖
+// 带旧值校验写入（CAS），避免并发覆盖。
 async function setSettingCAS(env, key, oldValue, newValue) {
   const stmt = oldValue === null
     ? env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)").bind(key, newValue)
@@ -434,10 +419,7 @@ function parseCookies(request) {
   return out;
 }
 
-// https 下用 __Host- 前缀：浏览器保证它只能由本站以 Secure+Path=/+无 Domain 写入，
-// 兄弟子域名没法用 Domain=axcs.top 塞一个同名 cookie 来覆盖/固定会话。
-// 读取时新旧名都认（升级不强制重登），localhost 开发走旧名。
-// 限速键：IPv6 按 /64 网段算（同一宽带换地址绕不过），IPv4 按整地址
+// 限速键：IPv6 按 /64，IPv4 按完整地址。
 function rateLimitKey(request) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   if (ip.includes(":")) {
@@ -447,25 +429,29 @@ function rateLimitKey(request) {
   return ip;
 }
 
+// HTTPS 使用 __Host- 会话 Cookie，防兄弟子域名覆盖；读取兼容旧名。
 function sessionToken(request) {
   const cookies = parseCookies(request);
   return cookies["__Host-session"] || cookies.session || "";
 }
+function isHttps(request) {
+  return new URL(request.url).protocol === "https:";
+}
 function sessionCookieName(request) {
-  return new URL(request.url).protocol === "https:" ? "__Host-session" : "session";
+  return isHttps(request) ? "__Host-session" : "session";
 }
 
-// 备好建会话的语句和 Cookie，调用方可以把语句并进自己的 batch 一次往返做完
+// 生成建会话的语句和 Cookie。
 async function prepareSession(env, request) {
   const token = randomHex(32);
   const expires = Date.now() + 30 * 86400000;
-  // 库里只存令牌的 SHA-256：D1 数据泄露时也冒充不了登录（升级后旧会话失效，需重登一次）
+  // 会话表只存令牌哈希，数据库泄露也不能直接登录。
   const tokenHash = await sha256Hex(token);
   const statements = [
     env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(Date.now()),
     env.DB.prepare("INSERT INTO sessions (token, expires_at) VALUES (?, ?)").bind(tokenHash, expires),
   ];
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const secure = isHttps(request) ? "; Secure" : "";
   return { statements, tokenHash, expires, cookie: `${sessionCookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${secure}` };
 }
 
@@ -482,10 +468,7 @@ async function isAuthed(env, request) {
   return !!row && row.expires_at > Date.now();
 }
 
-// ---------- 币种（与前端共用 public/logic.js 一份） ----------
-export const CURRENCIES = CURRENCY_SYMBOLS;
-
-// 带币种符号的金额，如 ¥30、$15.99、JP¥1,280（日元不显示小数）
+// 格式化带币种符号的金额；日元不显示小数。
 export function formatPrice(currency, amount) {
   const code = normalizeCurrency(currency);
   const n = Number(amount) || 0;
@@ -493,14 +476,10 @@ export function formatPrice(currency, amount) {
     minimumFractionDigits: 0,
     maximumFractionDigits: code === "JPY" ? 0 : 2,
   });
-  return CURRENCIES[code] + text;
+  return CURRENCY_SYMBOLS[code] + text;
 }
 
-// ---------- 订阅数据 ----------
-
-// 价格校验：负数/非数字直接报错，不静默变 0（用户会以为存上了）。
-// 空/没传按 0（免费订阅）；数字字符串容忍（旧备份可能存成字符串）。
-// 上限按币种：日元面额大放宽 100 倍；日元入库取整到元，显示不带小数统计才对得上。
+// 校验价格：未传或空字符串按 0，非法或负数报错；日元上限放宽并取整。
 function parsePrice(raw, currency) {
   if (raw === undefined || raw === "") return { price: 0 };
   let n;
@@ -514,8 +493,7 @@ function parsePrice(raw, currency) {
   return { price: currency === "JPY" ? Math.round(n) : Math.round(n * 100) / 100 };
 }
 
-// 提前提醒天数校验：含无法识别的片段就报错，不静默吞掉（吞掉等于这条永远不提醒）。
-// 空字符串 = 不提醒；合法写法 7,3,1,0，逗号/中文逗号/空格分隔都容忍。
+// 校验提醒天数：空值表示不提醒，无法识别的值报错。
 function parseReminderDaysStrict(raw) {
   if (typeof raw !== "string" && typeof raw !== "number") return { error: true };
   const text = String(raw).trim();
@@ -528,8 +506,7 @@ function parseReminderDaysStrict(raw) {
   return { days: [...new Set(days)].sort((a, b) => b - a) };
 }
 
-// 字符串字段只收字符串（数字容忍转字符串，旧备份可能存成数字）；对象/数组/布尔直接报错，
-// 不存成 "[object Object]"。返回 null 表示类型不对。
+// 文本字段只接受字符串和数字，其他类型返回 null。
 function textField(raw) {
   if (raw === undefined || raw === null) return "";
   if (typeof raw === "string") return raw;
@@ -541,13 +518,20 @@ function validYear(dateStr) {
   return y >= 2000 && y <= 2100;
 }
 
+export // 解析 1 到 60 的整数周期，非法返回 0。
+function parseCycleMonths(raw) {
+  const months = typeof raw === "number" ? raw
+    : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  return Number.isInteger(months) && months >= 1 && months <= 60 ? months : 0;
+}
+
 export function validateSubscription(input, today) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "订阅数据格式不对" };
   const nameRaw = textField(input.name);
   if (nameRaw === null) return { error: "软件名字格式不对" };
   const name = nameRaw.trim();
   if (!name) return { error: "软件名字不能为空" };
-  // type/status 传了就必须在枚举内：写错大小写静默变订阅/在订，用户以为停订了提醒却继续发
+  // type/status 传入时必须合法，避免静默改变订阅状态。
   if (input.type !== undefined && !["subscription", "buyout"].includes(input.type)) {
     return { error: "订阅类型不对" };
   }
@@ -558,29 +542,23 @@ export function validateSubscription(input, today) {
   const startRaw = textField(input.start_date);
   const start = startRaw === null ? "" : (startRaw || today);
   if (!parseDate(start) || !validYear(start)) return { error: type === "buyout" ? "购买日期格式不对，应该是 YYYY-MM-DD" : "开始日期格式不对，应该是 YYYY-MM-DD" };
-  // 买断没有到期日：expiry_date 用购买日占位（老库该列 NOT NULL），其余到期相关字段一律归零
+  // 买断的 expiry_date 用购买日占位，以兼容 NOT NULL 列。
   const expiryRaw = textField(input.expiry_date);
   const expiry = type === "buyout" ? start : (expiryRaw === null ? "" : expiryRaw);
   if (type === "subscription") {
     if (!parseDate(expiry) || !validYear(expiry)) return { error: "到期日期格式不对，应该是 YYYY-MM-DD" };
     if (expiry < start) return { error: "到期日不能比开始日早" };
   }
-  // 周期填错直接报错，不静默钳制/截断（1.9 或 "1abc" 不能悄悄变 1）
-  let cycleRaw = 1;
+  let cycle = 1;
   if (type === "subscription" && input.cycle_months !== undefined) {
-    const raw = input.cycle_months;
-    cycleRaw = typeof raw === "number" ? raw
-      : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
-    if (!Number.isInteger(cycleRaw) || cycleRaw < 1 || cycleRaw > 60) {
-      return { error: "订阅时长不对，应该是 1 到 60 个月" };
-    }
+    cycle = parseCycleMonths(input.cycle_months);
+    if (!cycle) return { error: "订阅时长不对，应该是 1 到 60 个月" };
   }
-  const cycle = cycleRaw;
   if (!isSupportedCurrency(input.currency)) return { error: "币种不支持，只支持人民币/美元/欧元/英镑/日元/港币/台币" };
   const currency = normalizeCurrency(input.currency);
   const { price, error: priceError } = parsePrice(input.price, currency);
   if (priceError) return { error: priceError };
-  // 提前提醒：没传用默认 7,3,1,0；明确清空 = 不提醒；填错报错（买断不看这个字段）
+  // 提醒天数未传用默认值，清空表示不提醒。
   let reminderDays = "";
   if (type === "subscription") {
     if (input.reminder_days === undefined) reminderDays = "7,3,1,0";
@@ -590,7 +568,7 @@ export function validateSubscription(input, today) {
       reminderDays = parsed.days.join(",");
     }
   }
-  // 官网域名填了却不合法就报错，不静默清空（用户会以为存上了）
+  // 官网域名不合法时报错。
   const iconDomainText = textField(input.icon_domain);
   if (iconDomainText === null) return { error: "官网域名格式不对，填 iqiyi.com 这样的，或留空" };
   const iconDomainRaw = iconDomainText.trim();
@@ -601,7 +579,7 @@ export function validateSubscription(input, today) {
   const paymentMethod = textField(input.payment_method);
   const notes = textField(input.notes);
   if (category === null || paymentMethod === null || notes === null) return { error: "分类/支付方式/备注格式不对" };
-  // 续费锚点：传了合法锚点就保留（编辑没改到期日时锚点不能丢），否则按到期日定
+  // 保留合法续费锚点，否则按到期日生成。
   const anchorDay = type === "buyout" ? 0
     : Number.isInteger(input.anchor_day) && input.anchor_day >= 1 && input.anchor_day <= 31
       ? input.anchor_day : Number(expiry.slice(8, 10));
@@ -614,7 +592,7 @@ export function validateSubscription(input, today) {
       cycle_months: cycle,
       price,
       currency,
-      // 只认 true / 1：字符串 "false" 不能存成开
+      // auto_renew 只认 true 和 1。
       auto_renew: type === "buyout" ? 0 : (input.auto_renew === true || input.auto_renew === 1 ? 1 : 0),
       status: type === "buyout" ? "active" : status,
       type,
@@ -630,28 +608,22 @@ export function validateSubscription(input, today) {
 export function presentSubscription(row, today) {
   const buyout = row.type === "buyout";
   const { deleted_at, ...rest } = row;
+  const months = buyout ? 0 : periodMonths(row.start_date, row.expiry_date);
+  const monthlyCost = buyout ? 0 : months > 0 ? +(row.price / months).toFixed(2) : row.price;
   return {
     ...rest,
     currency: normalizeCurrency(row.currency),
     type: buyout ? "buyout" : "subscription",
     auto_renew: !!row.auto_renew,
-    // 买断没有到期概念：expiry_date 的购买日占位不发给前端（转回订阅时表单会按开始日+时长重算），
-    // days_left 给 null，月均花费不计入（一次性支出摊进月费会误导）
+    // 买断不返回到期日和剩余天数，月均花费记 0。
     expiry_date: buyout ? null : row.expiry_date,
     days_left: buyout ? null : diffDays(today, row.expiry_date),
-    // 月均按开始日到到期日的实际跨度算，时长选择只是定位到期日
-    monthly_cost: buyout ? 0 : (() => {
-      const months = periodMonths(row.start_date, row.expiry_date);
-      return months > 0 ? +(row.price / months).toFixed(2) : row.price;
-    })(),
+    // 月均按开始日到到期日的实际跨度计算。
+    monthly_cost: monthlyCost,
   };
 }
 
-// ---------- 推送 ----------
-
-// 通知配置（含 Bot Token 等密钥）可选加密存储：部署时设了 NOTIFY_ENCRYPTION_KEY
-// （Worker Secret，不进数据库）就整份 AES-GCM 加密存，D1 单独泄露也读不出密钥；
-// 没设就明文存（老行为，自部署零配置）。明文旧数据可读，下次保存自动加密。
+// 通知配置在设置 NOTIFY_ENCRYPTION_KEY 时用 AES-GCM 加密；未设置则明文存储，密钥只放 Worker Secret。
 const NOTIFY_ENC_PREFIX = "enc:v1:";
 async function notifyCryptoKey(env) {
   const secret = env.NOTIFY_ENCRYPTION_KEY;
@@ -683,9 +655,7 @@ async function decodeNotifyConfig(env, raw) {
   }
 }
 
-// 返回 { config, raw }：raw 是库里原值，保存时做 CAS 防并发覆盖。
-// 配置损坏（JSON 坏/非对象/解密失败）抛带人话的错误，绝不静默当「不提醒」——
-// 那会让提醒悄悄停发，且下一次保存把原有密钥永久清掉。
+// 读取通知配置并返回原值供 CAS；配置损坏时报错，避免停发提醒或覆盖密钥。
 async function getNotifyConfig(env) {
   const raw = await getSetting(env, "notify_config");
   if (!raw) return { config: { channel: "none" }, raw: null };
@@ -699,15 +669,13 @@ async function getNotifyConfig(env) {
   if (!config || typeof config !== "object" || Array.isArray(config)) {
     throw new Error("提醒配置损坏，读不出来。为防覆盖密钥，已拒绝操作。检查数据库，或重新保存提醒设置。");
   }
-  // 配了加密钥匙但库里还是明文（刚启用加密）：读到就顺手加密写回，不用等用户再保存一次
+  // 已配置加密钥匙时，将明文通知配置加密写回。
   if (!raw.startsWith(NOTIFY_ENC_PREFIX) && env.NOTIFY_ENCRYPTION_KEY) {
     const encoded = await encodeNotifyConfig(env, config);
     if (await setSettingCAS(env, "notify_config", raw, encoded)) return { config, raw: encoded };
     return getNotifyConfig(env);
   }
-  // 老数据迁移：企业微信和通用 Webhook 以前共用 webhook 字段，现分开存。
-  // 按地址域名判断归属（企业微信机器人是 qyapi.weixin.qq.com），不丢用户已存的地址。
-  // 写回用 CAS：期间用户刚保存了新配置就放弃迁移写回，不冲掉新保存。
+  // 迁移旧 webhook 字段：企业微信地址改存 wecom_webhook，写回用 CAS 防覆盖。
   if (config.webhook && !config.wecom_webhook) {
     let host = "";
     try { host = new URL(config.webhook).hostname; } catch {}
@@ -791,7 +759,7 @@ async function sendNotificationInner(config, title, body) {
 
   const text = await readLimitedText(res, 8192);
   if (!res.ok) return { ok: false, error: `推送失败（HTTP ${res.status}）：${text.slice(0, 200)}` };
-  // 各渠道业务层错误也可能返回 HTTP 200，逐个核对成功标志，别把失败当成功吞掉
+  // 逐个核对渠道返回的成功标志。
   let data = null;
   try { data = JSON.parse(text); } catch { /* 非 JSON 响应：除 Telegram 外按成功处理 */ }
   if (channel === "telegram" && data?.ok !== true) {
@@ -819,15 +787,12 @@ export function reminderLine(sub, daysLeft) {
     : `• ${sub.name}${price} 还有 ${daysLeft} 天到期（${sub.expiry_date}），记得续费`;
 }
 
-// 今天该不该提醒这一条：该提醒返回 { daysLeft 实际剩余天数, tier 占位档位 }，否则 null。
-// 补发逻辑：取不小于剩余天数的最小一档——剩 6 天按 7 天档补发、过期 1 天按 0 天档补发，
-// 某天定时没跑成或推送失败，这档提醒不会永久丢。占位键用 tier，同一到期日同一档只发一次，
-// 所以过期很久也只在 0 档补发一次，不会每天重复。买断和已停订永不提醒，留空不提醒。
+// 判断订阅今天是否该提醒，并返回剩余天数和提醒档位；错过时按最近档位补发且每档只发一次。
 export function reminderDue(sub, today) {
   if (sub.type === "buyout" || sub.status !== "active") return null;
   const daysLeft = diffDays(today, sub.expiry_date);
   if (!Number.isFinite(daysLeft)) return null;
-  // 已过期只认 0 档：用户没设 0（明确不要过期提醒）就不发，补发不能越过用户设的档位
+  // 已过期只认 0 档，不越过用户设置的档位。
   if (daysLeft < 0) {
     return parseReminderDays(sub.reminder_days).includes(0) ? { daysLeft, tier: 0 } : null;
   }
@@ -838,21 +803,22 @@ export function reminderDue(sub, today) {
 
 export async function runReminders(env, { scheduled = false, now = new Date() } = {}) {
   await ensureSchema(env);
-  const today = todayInTimezone(env.TIMEZONE || "Asia/Shanghai", now);
+  const timezone = env.TIMEZONE || "Asia/Shanghai";
+  const today = todayInTimezone(timezone, now);
   const selectSubs = () => env.DB.prepare(
     "SELECT * FROM subscriptions WHERE deleted_at IS NULL AND status = 'active' AND type = 'subscription' ORDER BY expiry_date ASC"
   ).all();
   let config, results;
   if (scheduled) {
-    // 定时每 5 分钟醒一次：先看配置和时间，没到点直接走，不白查订阅表
+    // 定时检查先判断推送时间，未到点不查订阅。
     ({ config } = await getNotifyConfig(env));
     if (!config.channel || config.channel === "none") {
       return { ok: false, sent: 0, error: "还没配置提醒渠道" };
     }
-    if (!isNotifyTimeDue(now, env.TIMEZONE || "Asia/Shanghai", config.notify_time)) {
+    if (!isNotifyTimeDue(now, timezone, config.notify_time)) {
       return { ok: true, sent: 0, message: "还没到设定的推送时间" };
     }
-    // 顺手清过期数据（有索引，每次几行）：旧占位、登录尝试、过期会话
+    // 清理旧占位、登录尝试和过期会话。
     await env.DB.batch([
       env.DB.prepare("DELETE FROM reminder_log WHERE sent = 1 AND sent_date < date(?, '-365 days')").bind(today),
       env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(now.getTime() - 15 * 60000),
@@ -860,8 +826,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
     ]).catch((err) => console.error(JSON.stringify({ event: "cleanup_failed", error: err.message })));
     ({ results } = await selectSubs());
   } else {
-    // 手动检查：配置和列表并行读；占位仍在确认渠道配好之后，
-    // 读配置抛错或渠道没配好时不占位，这一档提醒不会被永久吞掉
+    // 手动检查并行读取配置和订阅；渠道未配好时不占位，避免吞掉提醒。
     let subs;
     [{ config }, subs] = await Promise.all([getNotifyConfig(env), selectSubs()]);
     results = subs.results;
@@ -869,8 +834,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
       return { ok: false, sent: 0, error: "还没配置提醒渠道" };
     }
   }
-  // 回收崩溃遗留的未确认占位：占位后进程被杀、发送结果不明的那批，
-  // 超过 15 分钟还没确认送达就释放重发（宁可极小概率重复，不丢提醒）
+  // 释放超过 15 分钟未确认的提醒占位，允许重发。
   await env.DB.prepare("DELETE FROM reminder_log WHERE sent = 0 AND claimed_at > 0 AND claimed_at < ?")
     .bind(now.getTime() - 15 * 60000).run();
 
@@ -879,8 +843,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
     const hit = reminderDue(sub, today);
     if (hit) candidates.push({ sub, daysLeft: hit.daysLeft, tier: hit.tier });
   }
-  // 先占位再发送（占位键是档位 tier），防止定时任务和手动检查同时跑时重复推送；
-  // 全部占位一条 batch 做完，不再逐条往返
+  // 发送前批量占位，防止定时与手动检查重复推送。
   const claims = candidates.length
     ? await env.DB.batch(candidates.map(({ sub, tier }) => env.DB.prepare(
         "INSERT OR IGNORE INTO reminder_log (subscription_id, expiry_date, days_left, sent_date, claimed_at, sent) VALUES (?, ?, ?, ?, ?, 0)"
@@ -889,9 +852,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   const due = candidates.filter((_, i) => claims[i].meta.changes > 0);
   if (!due.length) return { ok: true, sent: 0, message: "今天没有要提醒的订阅" };
 
-  // 按渠道上限分片（按行拼、不切断单条）：同日到期太多时整条超长会被渠道拒收、
-  // 一条都发不出。企业微信 content 上限 2048 字节，Telegram text 上限 4096 字符，
-  // 其余渠道给保守上限。标题和正文一起算长度，分片标题预留「第 i/n 条」的余量。
+  // 按渠道长度上限分片发送，不拆单条提醒。
   const title = `订阅到期提醒（${due.length} 个）`;
   const limits = { wecom: 2048, telegram: 4096, bark: 4000, serverchan: 8000, pushplus: 8000, webhook: 16000 };
   const limit = limits[config.channel] || 4000;
@@ -903,7 +864,7 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   let chunk = [], chunkSize = overhead;
   for (const item of due) {
     const line = reminderLine(item.sub, item.daysLeft);
-    const lineSize = measure(line) + 1; // 换行
+    const lineSize = measure(line) + 1;
     if (chunk.length && chunkSize + lineSize > limit) {
       chunks.push(chunk);
       chunk = []; chunkSize = overhead;
@@ -925,13 +886,13 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
     else { failedItems.push(...part); firstError = firstError || result.error; }
   }
   if (sentItems.length) {
-    // 确认送达：占位从「已占」变「已发」，崩溃回收不会误放它们
+    // 标记已送达的提醒占位。
     await env.DB.batch(sentItems.map(({ sub, tier }) =>
       env.DB.prepare("UPDATE reminder_log SET sent = 1 WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
         .bind(sub.id, sub.expiry_date, tier)));
   }
   if (failedItems.length) {
-    // 只释放失败分片的占位：已发出的不重复发，失败的下次检查重试
+    // 只释放失败分片的占位，供下次重试。
     await env.DB.batch(failedItems.map(({ sub, tier }) =>
       env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
         .bind(sub.id, sub.expiry_date, tier)));
@@ -943,12 +904,30 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   return { ok: true, sent, message: `已发送 ${sent} 个订阅的到期提醒` };
 }
 
-// ---------- API ----------
+// 记录密码尝试并读取当前哈希，限制并行猜测。
+async function recordPasswordAttempt(env, ip) {
+  const since = Date.now() - 15 * 60000;
+  const [, , countRes, storedRes] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(since),
+    env.DB.prepare("INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)").bind(ip, Date.now()),
+    env.DB.prepare("SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND attempted_at > ?").bind(ip, since),
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'password_hash'"),
+  ]);
+  return { count: countRes.results[0].c, stored: storedRes.results[0]?.value };
+}
+
+// 并行校验登录和查数据，未登录不返回数据。
+async function authedQuery(env, request, sql) {
+  if (!sessionToken(request)) return null;
+  const [authed, { results }] = await Promise.all([
+    isAuthed(env, request),
+    env.DB.prepare(sql).all(),
+  ]);
+  return authed ? results : null;
+}
 
 async function handleApi(request, env, url) {
-  // CSRF：非 GET 请求带了 Origin 且不是本站的，一律拒绝。
-  // SameSite=Lax 挡得住陌生网站，但同主域名下的兄弟子站请求会带 Cookie，必须再查 Origin。
-  // 无 Origin 的非浏览器请求放行（curl/脚本仍可用，靠登录 Cookie 把关）。
+  // 非 GET/HEAD 请求校验 Origin，防兄弟子站 CSRF；无 Origin 的非浏览器请求放行。
   if (request.method !== "GET" && request.method !== "HEAD") {
     const origin = request.headers.get("origin");
     if (origin) {
@@ -957,9 +936,7 @@ async function handleApi(request, env, url) {
       if (originHost !== url.host) return fail("请求来源不对，已拒绝", 403);
     }
   }
-  // 请求体限长并只解析一次：超大 body 在限速/校验前就挡掉，不进内存反复拷贝。
-  // 坏 JSON 直接 400 且不产生副作用（以前吞成 {} 会把提醒渠道关掉、续费会真的续）。
-  // 空 body 放行（续费等接口可不带 body）。
+  // 限长并解析请求体；坏 JSON 返回 400，空 body 按 {} 处理。
   let body = {};
   if (request.method !== "GET" && request.method !== "HEAD") {
     const limit = url.pathname === "/api/import" ? 2 * 1024 * 1024 : 64 * 1024;
@@ -998,27 +975,16 @@ async function handleApi(request, env, url) {
   }
 
   if (path === "/api/login" && method === "POST") {
-    const ip = rateLimitKey(request);
-    const since = Date.now() - 15 * 60000;
     const { password } = body;
     if (typeof password !== "string" || password.length > 256) return fail("密码不对", 401);
-    // 清旧记录、记这次尝试、数次数、读密码哈希一条 batch 做完（以前四次往返）。
-    // 先记一次尝试再验密码（计数含自己这次）：并行发很多请求也绕不过 15 分钟 10 次
-    const [, , countRes, storedRes] = await env.DB.batch([
-      env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(since),
-      env.DB.prepare("INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)").bind(ip, Date.now()),
-      env.DB.prepare("SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND attempted_at > ?").bind(ip, since),
-      env.DB.prepare("SELECT value FROM settings WHERE key = 'password_hash'"),
-    ]);
-    if (countRes.results[0].c > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
-    const stored = storedRes.results[0]?.value;
+    const ip = rateLimitKey(request);
+    const { count, stored } = await recordPasswordAttempt(env, ip);
+    if (count > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
     if (!stored) return fail("还没设置密码", 409);
     if (!(await verifyPassword(password, stored))) {
       return fail("密码不对", 401);
     }
-    // 清尝试记录、（旧哈希顺手升级）、建会话并成一条 batch。
-    // 建会话带条件：密码哈希在验证后若已被改掉（并发改密），这次登录不建会话，
-    // 改密码才能可靠吊销所有旧会话。
+    // 登录成功后清理尝试记录并建会话；密码已变更则不建会话。
     const { statements, cookie, tokenHash, expires } = await prepareSession(env, request);
     const upgradedHash = passwordHashNeedsUpgrade(stored) ? await hashPassword(password) : null;
     const batch = [
@@ -1039,27 +1005,17 @@ async function handleApi(request, env, url) {
     return json({ ok: true }, 200, { "set-cookie": cookie });
   }
 
-  // 首页列表和导出：验登录与查数据并行，数据只在验过后才发出去，省一次串行往返；
-  // 连 cookie 都没有就直接拒，不白查数据库
   if (path === "/api/subscriptions" && method === "GET") {
-    if (!sessionToken(request)) return fail("请先登录", 401);
-    const [authed, { results }] = await Promise.all([
-      isAuthed(env, request),
-      env.DB.prepare(
-        "SELECT * FROM subscriptions WHERE deleted_at IS NULL ORDER BY (status = 'cancelled'), (type = 'buyout'), expiry_date ASC, id ASC"
-      ).all(),
-    ]);
-    if (!authed) return fail("请先登录", 401);
+    const results = await authedQuery(env, request,
+      "SELECT * FROM subscriptions WHERE deleted_at IS NULL ORDER BY (status = 'cancelled'), (type = 'buyout'), expiry_date ASC, id ASC");
+    if (!results) return fail("请先登录", 401);
     return json({ ok: true, today, subscriptions: results.map((r) => presentSubscription(r, today)) });
   }
 
   if (path === "/api/export" && method === "GET") {
-    if (!sessionToken(request)) return fail("请先登录", 401);
-    const [authed, { results }] = await Promise.all([
-      isAuthed(env, request),
-      env.DB.prepare("SELECT * FROM subscriptions WHERE deleted_at IS NULL ORDER BY expiry_date ASC").all(),
-    ]);
-    if (!authed) return fail("请先登录", 401);
+    const results = await authedQuery(env, request,
+      "SELECT * FROM subscriptions WHERE deleted_at IS NULL ORDER BY expiry_date ASC");
+    if (!results) return fail("请先登录", 401);
     return json({ ok: true, exported_at: new Date().toISOString(), subscriptions: results.map((r) => ({ ...r, currency: normalizeCurrency(r.currency) })) });
   }
 
@@ -1068,7 +1024,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/logout" && method === "POST") {
     const token = sessionToken(request);
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token = ?").bind(await sha256Hex(token)).run();
-    const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+    const secure = isHttps(request) ? "; Secure" : "";
     return json({ ok: true }, 200, { "set-cookie": [
       `__Host-session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
       `session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`,
@@ -1076,7 +1032,7 @@ async function handleApi(request, env, url) {
   }
 
   if (path === "/api/icon" && method === "GET") {
-    // 图标顺序：先按名字查苹果 App Store 官方图标，查不到再取官网 favicon；都由服务端代取并缓存
+    // 图标优先取 App Store，查不到再取官网 favicon。
     const name = String(url.searchParams.get("name") || "").trim().slice(0, 100);
     if (name) {
       const fromStore = await fetchAppStoreIcon(name);
@@ -1093,8 +1049,7 @@ async function handleApi(request, env, url) {
       `https://icons.duckduckgo.com/ip3/${bare}.ico`,
       `https://www.google.com/s2/favicons?domain=${bare}&sz=128`,
     ];
-    // 两个候选地址并行取、按优先顺序用；重定向逐跳校验（只许 https 普通域名，
-    // 防官网被攻陷/配置错误时把请求引到内网地址），响应限长流式读
+    // 并行获取候选图标并按顺序选用；重定向只允许 HTTPS 普通域名。
     const fetched = await Promise.all(candidates.map(async (target) => {
       try {
         let current = target;
@@ -1108,40 +1063,28 @@ async function handleApi(request, env, url) {
             current = next.toString();
             continue;
           }
-          const type = bitmapIconType(resp.headers.get("content-type"));
-          if (!resp.ok || !type) return null;
-          const buf = await readLimitedBytes(resp, 512 * 1024);
-          return buf && buf.byteLength > 0 ? iconResponse(buf, type, 604800) : null;
+          return bitmapIconResponse(resp);
         }
         return null;
       } catch { return null; }
     }));
     const icon = fetched.find(Boolean);
     if (icon) return icon;
-    // 失败结果缓存半小时：别每次打开页面都重新去外部查，瞬时故障也不至于缺一整天
+    // 图标获取失败缓存 30 分钟。
     return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
   }
 
   if (path === "/api/subscriptions" && method === "POST") {
     const { value, error } = validateSubscription(body, today);
     if (error) return fail(error);
-    const now = Date.now();
-    // RETURNING 直接拿回整行，不再写完再查一次
-    const { results } = await env.DB.prepare(
-      `INSERT INTO subscriptions (name, category, start_date, expiry_date, cycle_months, price, currency,
-        auto_renew, status, reminder_days, payment_method, notes, icon_domain, type, anchor_day, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
-    ).bind(value.name, value.category, value.start_date, value.expiry_date, value.cycle_months,
-      value.price, value.currency, value.auto_renew, value.status, value.reminder_days,
-      value.payment_method, value.notes, value.icon_domain, value.type, value.anchor_day, now, now).run();
+    const { results } = await insertSubscriptionStmt(env, value, Date.now(), true).run();
     return json({ ok: true, subscription: presentSubscription(results[0], today) }, 201);
   }
 
   const subMatch = /^\/api\/subscriptions\/(\d+)(\/renew|\/restore)?$/.exec(path);
   if (subMatch) {
     const id = +subMatch[1];
-    // 乐观锁：前端带上它看到的 updated_at，期间别处改过就 409，不静默覆盖/多延一个月。
-    // 没带（旧页面/脚本）保持原行为。冲突时再查一次区分「已被删」和「被改过」。
+    // expected_updated_at 做乐观锁，冲突返回 409；未传时兼容旧客户端。
     const expected = Number.isInteger(body.expected_updated_at) ? body.expected_updated_at : null;
     const conflictOr404 = async () => {
       const still = await env.DB.prepare("SELECT id FROM subscriptions WHERE id = ? AND deleted_at IS NULL").bind(id).first();
@@ -1171,14 +1114,12 @@ async function handleApi(request, env, url) {
       if (existing.type === "buyout") return fail("买断不用续费");
       let months = existing.cycle_months;
       if (body.cycle_months !== undefined) {
-        const raw = body.cycle_months;
-        months = typeof raw === "number" ? raw
-          : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
-        if (!Number.isInteger(months) || months < 1 || months > 60) return fail("订阅时长不对，应该是 1 到 60 个月");
+        months = parseCycleMonths(body.cycle_months);
+        if (!months) return fail("订阅时长不对，应该是 1 到 60 个月");
       }
       const expired = diffDays(today, existing.expiry_date) < 0;
       const base = expired ? today : existing.expiry_date;
-      // 未过期顺延保留原锚点防月末漂移；已过期从今天重新起算，锚点也按今天重定
+      // 未过期顺延保留锚点；已过期从今天重新起算。
       const anchor = expired ? Number(today.slice(8, 10))
         : existing.anchor_day || Number(existing.expiry_date.slice(8, 10));
       const spanDays = diffDays(existing.start_date, existing.expiry_date);
@@ -1191,15 +1132,14 @@ async function handleApi(request, env, url) {
         ? addDays(base, spanDays)
         : addMonths(base, months, anchor);
       if (!newExpiry || Number(newExpiry.slice(0, 4)) > 2100) return fail("到期日太远了");
-      // 续费价格走和添加/编辑同款校验：负数/非数字/超大都拒绝
+      // 续费价格使用与添加、编辑相同的校验。
       let price = existing.price;
       if (body.price !== undefined) {
         const parsed = parsePrice(body.price, normalizeCurrency(existing.currency));
         if (parsed.error) return fail(parsed.error);
         price = parsed.price;
       }
-      // 开始日一并更新为本周期起点（原到期日或今天取较晚者），进度条才不会越续越满；
-      // 代价是不再保留最初订阅日，编辑表单里的开始日即本周期开始日
+      // 续费后 start_date 更新为本周期起点，不保留最初订阅日。
       const { results } = await env.DB.prepare(
         `UPDATE subscriptions SET start_date = ?, expiry_date = ?, cycle_months = ?, price = ?, status = 'active', anchor_day = ?, updated_at = ?
          WHERE id = ?${expected === null ? "" : " AND updated_at = ?"} RETURNING *`)
@@ -1209,20 +1149,18 @@ async function handleApi(request, env, url) {
     }
 
     if (method === "PUT") {
-      // 买断没有停订概念：明确报错，不静默无效（除非同一次请求把类型也改成订阅）
-      const putBody = body;
-      if (existing.type === "buyout" && putBody.type !== "subscription" && putBody.status === "cancelled") {
+      // 买断不能停订；同次改回订阅时除外。
+      if (existing.type === "buyout" && body.type !== "subscription" && body.status === "cancelled") {
         return fail("买断不用停订，不想留直接删除");
       }
-      // 部分更新：以数据库现有记录为底，只合并请求里传的字段（停订/恢复只传 status，
-      // 旧页面不会把别处的新改动覆盖回去）；校验对合并后的完整记录做
+      // 部分更新只合并传入字段，再校验完整记录，避免覆盖其他端改动。
       const merged = { ...existing };
       for (const key of ["name", "category", "start_date", "expiry_date", "cycle_months", "price",
         "currency", "auto_renew", "status", "reminder_days", "payment_method", "notes", "icon_domain", "type"]) {
-        if (putBody[key] !== undefined) merged[key] = putBody[key];
+        if (body[key] !== undefined) merged[key] = body[key];
       }
-      // 手改了到期日就按新到期日重定锚点；没改则保留原锚点（防月末漂移）
-      if (putBody.expiry_date !== undefined && putBody.expiry_date !== existing.expiry_date) {
+      // 到期日变更时重定锚点，否则保留原锚点。
+      if (body.expiry_date !== undefined && body.expiry_date !== existing.expiry_date) {
         delete merged.anchor_day;
       }
       const { value, error } = validateSubscription(merged, today);
@@ -1244,24 +1182,24 @@ async function handleApi(request, env, url) {
   if (path === "/api/settings" && method === "GET") {
     const { config } = await getNotifyConfig(env);
     const masked = { channel: config.channel || "none", notify_time: normalizeNotifyTime(config.notify_time) || "09:00" };
-    for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
+    for (const key of NOTIFY_KEYS) {
       masked[`has_${key}`] = !!config[key];
     }
-    // Bot Token / Chat ID 回显给已登录的本人核对 (xiaobai 定): 前端默认只露开头、点显示看完整
+    // 已登录用户可查看完整 Bot Token 和 Chat ID，前端默认掩码。
     masked.bot_token = config.bot_token || "";
     masked.chat_id = config.chat_id || "";
     return json({ ok: true, notify: masked });
   }
 
   if (path === "/api/settings" && method === "POST") {
-    // channel 必须明确传：空对象/缺字段不许把已存渠道悄悄改成「不提醒」
+    // channel 必须明确传入，避免误关提醒。
     if (body.channel === undefined) return fail("提醒渠道不对");
     const channel = String(body.channel);
     if (!["none", "serverchan", "pushplus", "wecom", "telegram", "bark", "webhook"].includes(channel)) {
       return fail("提醒渠道不对");
     }
-    // 密钥只收字符串/数字：传对象等直接 400，不存成 "[object Object]"
-    for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
+    // 密钥只接受字符串和数字。
+    for (const key of NOTIFY_KEYS) {
       if (body[key] !== undefined && body[key] !== null
           && typeof body[key] !== "string" && typeof body[key] !== "number") {
         return fail("提醒渠道配置格式不对");
@@ -1281,13 +1219,13 @@ async function handleApi(request, env, url) {
     if (body.notify_time !== undefined && !normalizeNotifyTime(body.notify_time)) {
       return fail("推送时间请填整 5 分钟，如 09:00、20:30");
     }
-    // 读-改-写带 CAS：两台设备同时保存不互相覆盖，撞上就重读再合并一次
+    // 通知设置用 CAS 保存，冲突时重读合并。
     for (let attempt = 0; attempt < 3; attempt++) {
       const { config: current, raw } = await getNotifyConfig(env);
       const next = { ...current, channel };
       if (body.notify_time !== undefined) next.notify_time = normalizeNotifyTime(body.notify_time);
-      // 留空 = 不修改；传 null = 明确清除已保存的密钥/地址（所有渠道一致）
-      for (const key of ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"]) {
+      // 留空不修改，传 null 清除已保存值。
+      for (const key of NOTIFY_KEYS) {
         if (body[key] === null) delete next[key];
         else if (body[key] !== undefined && String(body[key]).trim() !== "") next[key] = String(body[key]).trim();
       }
@@ -1314,19 +1252,11 @@ async function handleApi(request, env, url) {
     if (typeof current_password !== "string" || current_password.length > 256) return fail("当前密码不对", 401);
     if (typeof new_password !== "string" || new_password.length < 8) return fail("新密码至少 8 位");
     if (new_password.length > 256) return fail("新密码太长了，最多 256 位");
-    // 猜当前密码同样限速（和登录分开计数）：先记尝试再验
     const ip = "pw:" + rateLimitKey(request);
-    const since = Date.now() - 15 * 60000;
-    const [, , countRes, storedRes] = await env.DB.batch([
-      env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(since),
-      env.DB.prepare("INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)").bind(ip, Date.now()),
-      env.DB.prepare("SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND attempted_at > ?").bind(ip, since),
-      env.DB.prepare("SELECT value FROM settings WHERE key = 'password_hash'"),
-    ]);
-    if (countRes.results[0].c > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
-    const stored = storedRes.results[0]?.value;
+    const { count, stored } = await recordPasswordAttempt(env, ip);
+    if (count > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
     if (!(await verifyPassword(current_password, stored))) return fail("当前密码不对", 401);
-    // 换哈希 + 删全部旧会话 + 建新会话一条 batch 原子完成，中途被杀也不会留旧会话
+    // 原子更新密码、删除旧会话并建立新会话。
     const { statements, cookie } = await prepareSession(env, request);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip),
@@ -1340,8 +1270,7 @@ async function handleApi(request, env, url) {
   if (path === "/api/import" && method === "POST") {
     const list = Array.isArray(body.subscriptions) ? body.subscriptions : null;
     if (!list) return fail("导入文件格式不对");
-    // 导入锁：并发导入同一备份会各读到「库里 0 条」导致翻倍。用 settings 主键抢锁，
-    // 锁带时间戳，超过 2 分钟视为上次崩溃遗留可抢占。
+    // 导入锁防止并发重复导入；超过 2 分钟的锁可接管。
     const lockToken = `${Date.now()}:${randomHex(8)}`;
     const existingLock = await getSetting(env, "import_lock");
     let locked = false;
@@ -1361,51 +1290,51 @@ async function handleApi(request, env, url) {
   return fail("接口不存在", 404);
 }
 
+function insertSubscriptionStmt(env, value, now, returning = false) {
+  return env.DB.prepare(
+    `INSERT INTO subscriptions (name, category, start_date, expiry_date, cycle_months, price, currency,
+      auto_renew, status, reminder_days, payment_method, notes, icon_domain, type, anchor_day, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)${returning ? " RETURNING *" : ""}`
+  ).bind(value.name, value.category, value.start_date, value.expiry_date, value.cycle_months,
+    value.price, value.currency, value.auto_renew, value.status, value.reminder_days,
+    value.payment_method, value.notes, value.icon_domain, value.type, value.anchor_day, now, now);
+}
+
 async function runImport(env, list, today) {
-    const { results: existing } = await env.DB.prepare(
-      "SELECT name, start_date, expiry_date, price, currency, cycle_months, status, type FROM subscriptions WHERE deleted_at IS NULL"
-    ).all();
-    const keyOf = (v) => [v.name, v.start_date, v.expiry_date, v.price, normalizeCurrency(v.currency), v.cycle_months, v.status, v.type || "subscription"].join("|");
-    // 按出现次数比对，不按「见过没有」：备份里同键有 N 条、库里已有 M 条，只补 N-M 条。
-    // 两条同名同价仅备注不同的（两个 iCloud 账号）能完整恢复，同一份备份导两次也不翻倍。
-    const existingCounts = new Map();
-    for (const row of existing) existingCounts.set(keyOf(row), (existingCounts.get(keyOf(row)) || 0) + 1);
-    let imported = 0, skipped = 0, duplicates = 0;
-    const overLimit = Math.max(0, list.length - 1000); // 超上限的如实报告，不静默消失
-    const statements = [];
-    for (const item of list.slice(0, 1000)) {
-      if (!item || typeof item !== "object" || Array.isArray(item)) { skipped++; continue; }
-      // 旧备份兼容只在导入口做：未知 type/status 按订阅/在订（API 直传则严格报错）
-      const normalized = { ...item };
-      if (normalized.type !== undefined && !["subscription", "buyout"].includes(normalized.type)) normalized.type = "subscription";
-      if (normalized.status !== undefined && !["active", "cancelled"].includes(normalized.status)) normalized.status = "active";
-      const { value, error } = validateSubscription(normalized, today);
-      if (error) { skipped++; continue; }
-      const key = keyOf(value);
-      const already = existingCounts.get(key) || 0;
-      if (already > 0) { existingCounts.set(key, already - 1); duplicates++; continue; }
-      const now = Date.now();
-      statements.push(env.DB.prepare(
-        `INSERT INTO subscriptions (name, category, start_date, expiry_date, cycle_months, price, currency,
-          auto_renew, status, reminder_days, payment_method, notes, icon_domain, type, anchor_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(value.name, value.category, value.start_date, value.expiry_date, value.cycle_months,
-        value.price, value.currency, value.auto_renew, value.status, value.reminder_days,
-        value.payment_method, value.notes, value.icon_domain, value.type, value.anchor_day, now, now));
-      imported++;
-    }
-    for (let i = 0; i < statements.length; i += 100) {
-      await env.DB.batch(statements.slice(i, i + 100));
-    }
-    return json({ ok: true, imported, skipped, duplicates, over_limit: overLimit });
+  const { results: existing } = await env.DB.prepare(
+    "SELECT name, start_date, expiry_date, price, currency, cycle_months, status, type FROM subscriptions WHERE deleted_at IS NULL"
+  ).all();
+  const keyOf = (v) => [v.name, v.start_date, v.expiry_date, v.price, normalizeCurrency(v.currency), v.cycle_months, v.status, v.type || "subscription"].join("|");
+  // 按相同记录的出现次数去重，重复导入不翻倍。
+  const existingCounts = new Map();
+  for (const row of existing) existingCounts.set(keyOf(row), (existingCounts.get(keyOf(row)) || 0) + 1);
+  let imported = 0, skipped = 0, duplicates = 0;
+  const overLimit = Math.max(0, list.length - 1000); // 超上限的如实报告，不静默消失
+  const statements = [];
+  for (const item of list.slice(0, 1000)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) { skipped++; continue; }
+    // 导入时兼容旧备份的未知 type/status。
+    const normalized = { ...item };
+    if (normalized.type !== undefined && !["subscription", "buyout"].includes(normalized.type)) normalized.type = "subscription";
+    if (normalized.status !== undefined && !["active", "cancelled"].includes(normalized.status)) normalized.status = "active";
+    const { value, error } = validateSubscription(normalized, today);
+    if (error) { skipped++; continue; }
+    const key = keyOf(value);
+    const already = existingCounts.get(key) || 0;
+    if (already > 0) { existingCounts.set(key, already - 1); duplicates++; continue; }
+    statements.push(insertSubscriptionStmt(env, value, Date.now()));
+    imported++;
+  }
+  for (let i = 0; i < statements.length; i += 100) {
+    await env.DB.batch(statements.slice(i, i + 100));
+  }
+  return json({ ok: true, imported, skipped, duplicates, over_limit: overLimit });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // http 一律跳 https（308 保方法，页面和 API 都跳）：绑了自定义域名没开
-    // Always Use HTTPS 时，http 也能打开登录，密码和 Cookie 会明文过网。
-    // localhost 本地开发不跳。跳过去之后登录 Cookie 自然带 Secure。
+    // 非本地 HTTP 请求 308 跳转 HTTPS，避免密码和 Cookie 明文传输。
     if (url.protocol === "http:" && !["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname)) {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 308);
@@ -1414,8 +1343,7 @@ export default {
       try {
         return await handleApi(request, env, url);
       } catch (err) {
-        // 细节只进日志（Workers Logs 可查），不把表名/绑定错误回给未登录者；
-        // 带人话的配置错误（如提醒配置损坏）原样告诉用户该怎么处理
+        // 错误详情只记日志；可操作的配置错误返回给用户。
         console.error(JSON.stringify({ event: "api_error", path: url.pathname, error: err.message }));
         const userFacing = /提醒配置|NOTIFY_ENCRYPTION_KEY|数据库迁移/.test(err.message || "");
         return fail(userFacing ? err.message : "服务器出错，稍后再试", 500);
@@ -1424,7 +1352,7 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  async scheduled(event, env, ctx) {
+  async scheduled(_event, env, ctx) {
     ctx.waitUntil((async () => {
       try {
         const result = await runReminders(env, { scheduled: true });

@@ -1,4 +1,4 @@
-# 依赖与 Actions 钉版靠它提醒更新，不悄悄过期。fork 后不想收更新 PR 可删本文件。
+# 每周检查依赖与 Actions 更新
 version: 2
 updates:
   - package-ecosystem: github-actions

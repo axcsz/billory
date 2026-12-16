@@ -1,10 +1,9 @@
 name: Deploy to Cloudflare
 
-# 推送到 main 分支自动部署，也可以在 Actions 页面手动点 Run workflow。
 on:
   push:
     branches: [main]
-    # 只改文档不重新部署生产（手动 Run workflow 不受影响）
+    # 仅改忽略路径时不自动部署；手动部署不受影响
     paths-ignore:
       - "**.md"
       - "LICENSE"
@@ -22,8 +21,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Cloudflare 密钥只给真正需要的步骤（检查/建数据库/部署），不放在任务级环境变量里：
-    # 否则 npm ci 装依赖时，依赖包的安装脚本也能读到 Token。
+    # Cloudflare 密钥只注入需要的步骤，避免依赖安装脚本读取
     steps:
       - name: 拉取代码
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,11 +43,10 @@ jobs:
             exit 1
           fi
 
-      # --ignore-scripts：依赖的安装脚本不运行，防它篡改后面带密钥步骤要执行的文件
+      # 禁用依赖安装脚本，防止篡改后续带密钥步骤的文件
       - name: 安装依赖
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # 部署前先跑测试（不用密钥）：改坏提醒逻辑的代码不能直接上线
       - name: 语法检查 + 运行测试
         run: npm run check
 
@@ -57,18 +54,17 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # 可选：在 Variables 里改数据库名，不改就用默认。
+          # D1_DATABASE_NAME 可选；已有数据后不要改名
           D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME || 'subscription-manager' }}
         run: node scripts/ensure-d1.mjs
 
-      # 可选自定义域名：在 Variables（或 Secrets）里填 CUSTOM_DOMAIN，如 sub.example.com，
-      # 部署时自动绑定到 Worker；不填就只用 workers.dev 地址。绑域名时 Token 还需 Zone 权限（见 README）。
+      # CUSTOM_DOMAIN 可选；绑定域名时 Token 需 Zone 权限（见 README）
       - name: 写入自定义域名绑定
         env:
           CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}
         run: node scripts/apply-custom-domain.mjs
 
-      # 不用单独初始化表：Worker 首次请求和定时任务都会自动建表/迁移（src/index.js 的 ensureSchema）。
+      # Worker 自动建表和迁移，无需单独初始化
       - name: 部署 Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -77,16 +73,13 @@ jobs:
           set -o pipefail
           npx --no-install wrangler deploy 2>&1 | tee /tmp/deploy.log
 
-      # 通知密钥加密钥匙：优先用 GitHub Secrets 里自备的 NOTIFY_ENCRYPTION_KEY；
-      # 没自备且 Worker 上还没有，就在流水线里随机生成一把直接写入 Worker，
-      # 全程不经过任何人手里。已有钥匙绝不覆盖（覆盖了已加密的配置就读不出来）。
+      # 写入通知配置加密钥匙；已有钥匙不覆盖，以免已加密配置无法读取
       - name: 写入通知密钥加密钥匙
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NOTIFY_ENCRYPTION_KEY: ${{ secrets.NOTIFY_ENCRYPTION_KEY }}
         run: |
-          # Worker 上已有钥匙就绝不覆盖：换钥匙会让已加密的提醒配置读不出来
           if npx --no-install wrangler secret list --format json | grep -q '"NOTIFY_ENCRYPTION_KEY"'; then
             echo "Worker 上已有加密钥匙，保持不变"
           elif [ -n "$NOTIFY_ENCRYPTION_KEY" ]; then
@@ -97,7 +90,7 @@ jobs:
             echo "已自动生成并写入加密钥匙（提醒配置将在下次读取时自动加密）"
           fi
 
-      # 部署后冒烟：上传成功不等于能跑，接口不通就让这次部署红掉，别绿灯上线坏版本
+      # 冒烟失败则部署失败
       - name: 部署后冒烟验证
         env:
           CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}

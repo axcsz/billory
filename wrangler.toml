@@ -11,17 +11,17 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "subscription-manager"
-# GitHub Actions 部署时会自动把这里替换成你账号下 D1 数据库的真实 ID。
+# 部署时由 GitHub Actions 替换为真实 D1 ID
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 
 [triggers]
-# 每 5 分钟醒一次，Worker 按设置里的推送时间（北京时间）决定发不发。
+# 每 5 分钟检查是否到达设置的推送时间（北京时间）
 crons = ["*/5 * * * *"]
 
 [vars]
 TIMEZONE = "Asia/Shanghai"
 
-# Workers Logs：提醒没发/API 报错时在 Cloudflare 控制台能查到原因（个人低流量全采样）
+# 开启 Workers Logs，便于排查提醒与 API 错误
 [observability]
 enabled = true
 

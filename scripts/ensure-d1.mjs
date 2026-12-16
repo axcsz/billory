@@ -1,6 +1,5 @@
-// 部署前用 Cloudflare API 找到（或创建）D1 数据库，并把真实 database_id 写进 wrangler.toml。
-// 需要环境变量：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID
-// 可选：D1_DATABASE_NAME（默认 subscription-manager）
+// 部署前查找或创建 D1 数据库，并把 database_id 写入 wrangler.toml。
+// 需要 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID；D1_DATABASE_NAME 可选。
 import { readFileSync, writeFileSync } from "node:fs";
 
 const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -20,7 +19,7 @@ const base = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/data
 const headers = { Authorization: `Bearer ${token}`, "content-type": "application/json" };
 
 async function cfApi(url, options = {}) {
-  // 超时 + 瞬时错误（429/5xx/网络）退避重试，别一次 502 就整次部署失败
+  // 请求超时或瞬时错误时退避重试。
   let lastError;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
@@ -39,7 +38,6 @@ async function cfApi(url, options = {}) {
   throw lastError;
 }
 
-// 列出已有数据库，找同名的
 let database = null;
 for (let page = 1; !database; page++) {
   const data = await cfApi(`${base}?per_page=100&page=${page}`);
@@ -59,7 +57,7 @@ if (!database) {
 
 const configPath = new URL("../wrangler.toml", import.meta.url);
 let config = readFileSync(configPath, "utf8");
-// 只替换 [[d1_databases]] 段内的两行，以后加第二个绑定也不会写错块
+// 从 [[d1_databases]] 段开始替换首个 database_id 和 database_name。
 const d1Section = config.indexOf("[[d1_databases]]");
 if (d1Section >= 0) {
   const head = config.slice(0, d1Section);
@@ -68,7 +66,7 @@ if (d1Section >= 0) {
   tail = tail.replace(/database_name\s*=\s*"[^"]*"/, `database_name = "${dbName}"`);
   config = head + tail;
 }
-// 替换没命中（配置格式变了）就报错退出，别拿着占位符去部署、报看不懂的错
+// 未找到待替换字段时报错，避免用占位符部署。
 if (!config.includes(`database_id = "${database.uuid}"`) || !config.includes(`database_name = "${dbName}"`)) {
   console.error("wrangler.toml 里没找到 database_id / database_name，没法写入 D1 数据库信息，请检查 wrangler.toml 格式。");
   process.exit(1);

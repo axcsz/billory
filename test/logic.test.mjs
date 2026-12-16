@@ -108,7 +108,7 @@ test("买断校验：不要求到期日，到期相关字段归零", () => {
   assert.equal(value.auto_renew, 0);
   assert.equal(value.reminder_days, "");
   assert.equal(value.status, "active");
-  // 买断传了乱七八糟的到期日也忽略
+  // 买断忽略传入的到期日
   assert.equal(validateSubscription({ name: "x", type: "buyout", start_date: "2026-01-01", expiry_date: "不是日期" }, "2026-12-13").error, undefined);
 });
 
@@ -141,11 +141,11 @@ test("提醒跳过买断和已停订", () => {
 
 test("reminderDue 错过提醒日补发：取不小于剩余天数的最小一档", () => {
   const sub = { type: "subscription", status: "active", expiry_date: "2026-12-20", reminder_days: "7,3,1,0" };
-  assert.deepEqual(reminderDue(sub, "2026-12-14"), { daysLeft: 6, tier: 7 }); // 错过 7 天档，剩 6 天补发
+  assert.deepEqual(reminderDue(sub, "2026-12-14"), { daysLeft: 6, tier: 7 });
   assert.deepEqual(reminderDue(sub, "2026-12-18"), { daysLeft: 2, tier: 3 });
-  assert.deepEqual(reminderDue(sub, "2026-12-21"), { daysLeft: -1, tier: 0 }); // 过期 1 天按 0 档补发
-  assert.deepEqual(reminderDue(sub, "2027-01-19"), { daysLeft: -30, tier: 0 }); // 过期很久也只补 0 档一次
-  assert.equal(reminderDue(sub, "2026-12-12"), null); // 还剩 8 天，没到第一档
+  assert.deepEqual(reminderDue(sub, "2026-12-21"), { daysLeft: -1, tier: 0 });
+  assert.deepEqual(reminderDue(sub, "2027-01-19"), { daysLeft: -30, tier: 0 });
+  assert.equal(reminderDue(sub, "2026-12-12"), null);
   const custom = { ...sub, reminder_days: "3,1" };
   assert.deepEqual(reminderDue(custom, "2026-12-18"), { daysLeft: 2, tier: 3 });
   assert.equal(reminderDue(custom, "2026-12-16"), null); // 剩 4 天，自定义档位还没到
@@ -208,8 +208,7 @@ test("reminderLine 价格带对币种符号", () => {
   assert.match(reminderLine(jpy, 3), /（JP¥1,280）/);
 });
 
-// ---------- 接口级测试：假 D1（node:sqlite）+ 真实 Worker 入口 ----------
-// 覆盖最要紧的路径：提醒补发/失败重试/不重复、续费顺延、部分更新、登录限速、设置分渠道与清除、导入去重。
+// 接口测试：假 D1 + Worker 入口
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import worker, { runReminders, normalizeNotifyTime, isNotifyTimeDue, resetSchemaCacheForTests } from "../src/index.js";
@@ -224,7 +223,7 @@ class FakeD1 {
       async first() { const row = db.prepare(sql).get(...params); return row ? { ...row } : null; },
       async all() { return { results: db.prepare(sql).all(...params).map((r) => ({ ...r })) }; },
       async run() {
-        // 和真 D1 一样：SELECT / RETURNING 的行放在 results 里
+        // 模拟 D1 的 results 返回格式
         if (/^\s*SELECT/i.test(sql) || /RETURNING/i.test(sql)) {
           const rows = db.prepare(sql).all(...params).map((r) => ({ ...r }));
           return { results: rows, meta: { changes: rows.length, last_row_id: 0 } };
@@ -304,9 +303,9 @@ test("提醒补发：错过档位补发、过期只补一次、买断/停订/留
   try {
     await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", webhook: hook.url } });
     const today = todayInTimezone();
-    await addSub(env, cookie, { name: "剩6天", expiry_date: addDays(today, 6) });      // 错过 7 天档 -> 补发
-    await addSub(env, cookie, { name: "过期1天", expiry_date: addDays(today, -1) });   // 0 档补发
-    await addSub(env, cookie, { name: "过期30天", expiry_date: addDays(today, -30) }); // 只补 0 档一次
+    await addSub(env, cookie, { name: "剩6天", expiry_date: addDays(today, 6) });
+    await addSub(env, cookie, { name: "过期1天", expiry_date: addDays(today, -1) });
+    await addSub(env, cookie, { name: "过期30天", expiry_date: addDays(today, -30) });
     await addSub(env, cookie, { name: "还没到档", expiry_date: addDays(today, 20) });
     await addSub(env, cookie, { name: "留空不提醒", expiry_date: addDays(today, 1), reminder_days: "" });
     await addSub(env, cookie, { name: "买断的", type: "buyout", start_date: today, price: 128 });
@@ -322,7 +321,7 @@ test("提醒补发：错过档位补发、过期只补一次、买断/停订/留
     assert.match(hook.received[0].body, /过期30天.*已过期 30 天/);
     assert.doesNotMatch(hook.received[0].body, /还没到档|留空不提醒|买断的|已停订/);
 
-    // 再跑两次：同一到期日同一档不重复，过期很久的也不会每天补发
+    // 同一档位不重复发送
     assert.equal((await runReminders(env)).sent, 0);
     assert.equal((await runReminders(env)).sent, 0);
     assert.equal(hook.received.length, 1);
@@ -354,7 +353,7 @@ test("续费顺延并更新开始日：未过期从原到期日起、已过期�
     name: "月付", start_date: addDays(addMonths(addDays(today, 10), -1), 0), expiry_date: addDays(today, 10), cycle_months: 1,
   });
   const r1 = await call(env, `/api/subscriptions/${future.id}/renew`, { method: "POST", cookie, body: {} });
-  assert.equal(r1.data.subscription.start_date, addDays(today, 10)); // 本周期起点 = 原到期日，进度条归零
+  assert.equal(r1.data.subscription.start_date, addDays(today, 10));
   assert.equal(r1.data.subscription.expiry_date, addMonths(addDays(today, 10), 1));
 
   const expired = await addSub(env, cookie, {
@@ -383,7 +382,7 @@ test("PUT 部分更新：只传 status 不覆盖其他字段，校验对合并�
   assert.equal(stopped.data.subscription.status, "cancelled");
   assert.equal(stopped.data.subscription.price, 25);
   assert.equal(stopped.data.subscription.name, "原价25");
-  // 部分更新也不能绕过校验
+  // 部分更新仍校验完整记录
   const bad = await call(env, `/api/subscriptions/${sub.id}`, { method: "PUT", cookie, body: { price: 1e15 } });
   assert.equal(bad.status, 400);
   const badDate = await call(env, `/api/subscriptions/${sub.id}`, {
@@ -401,7 +400,7 @@ test("登录限速：先计数再验密码，10 次后锁定，并行也绕不�
   const locked = await call(env, "/api/login", { method: "POST", body: { password: "secret123" } });
   assert.equal(locked.status, 429);
 
-  // 并行 20 个错误密码：真正验过密码的（401）最多 10 个，其余直接 429
+  // 并行错误密码最多验 10 次，其余返回 429
   const fresh = await setupEnv();
   const results = await Promise.all(
     Array.from({ length: 20 }, () => call(fresh.env, "/api/login", { method: "POST", body: { password: "wrong" } }))
@@ -409,7 +408,7 @@ test("登录限速：先计数再验密码，10 次后锁定，并行也绕不�
   assert.ok(results.filter((r) => r.status === 401).length <= 10);
   assert.ok(results.filter((r) => r.status === 429).length >= 10);
 
-  // 登录成功清记录：错 9 次后输对，再错也不会立刻锁定
+  // 登录成功后清尝试记录
   const third = await setupEnv();
   for (let i = 0; i < 9; i++) await call(third.env, "/api/login", { method: "POST", body: { password: "wrong" } });
   assert.equal((await call(third.env, "/api/login", { method: "POST", body: { password: "secret123" } })).status, 200);
@@ -430,12 +429,10 @@ test("设置：企业微信与通用 Webhook 分开存，null 清除、留空不
   assert.equal(got.has_wecom_webhook, true);
   assert.equal(got.has_webhook, true);
   assert.equal(got.has_sendkey, true);
-  // 留空不修改
   await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", webhook: "", sendkey: "" } });
   got = (await call(env, "/api/settings", { cookie })).data.notify;
   assert.equal(got.has_webhook, true);
   assert.equal(got.has_sendkey, true);
-  // null 清除，只清指定的那个
   await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "webhook", wecom_webhook: null, sendkey: null } });
   got = (await call(env, "/api/settings", { cookie })).data.notify;
   assert.equal(got.has_wecom_webhook, false);
@@ -467,19 +464,13 @@ test("导入去重：同一备份导两次不翻倍", async () => {
   assert.equal(second.data.duplicates, 2);
 });
 
-// ---------- 再审 18 条新增测试 ----------
-
 test("reminderDue 档位边界逐项", () => {
   const mk = (days) => ({ type: "subscription", status: "active", expiry_date: "2026-12-20", reminder_days: days });
-  // 设 7,3：到期当天按 3 档补发（还没过期），过期后不发
   assert.deepEqual(reminderDue(mk("7,3"), "2026-12-20"), { daysLeft: 0, tier: 3 });
   assert.equal(reminderDue(mk("7,3"), "2026-12-21"), null);
   assert.equal(reminderDue(mk("7,3"), "2026-12-25"), null);
-  // 只设 7：过期不发
   assert.equal(reminderDue(mk("7"), "2026-12-25"), null);
-  // 含 0：过期补发 0 档
   assert.deepEqual(reminderDue(mk("7,3,1,0"), "2026-12-25"), { daysLeft: -5, tier: 0 });
-  // 剩 6 天按 7 档补发仍成立
   assert.deepEqual(reminderDue(mk("7,3"), "2026-12-14"), { daysLeft: 6, tier: 7 });
 });
 
@@ -512,7 +503,6 @@ test("日元价格上限放宽且入库取整到元", () => {
   assert.equal(validateSubscription({ ...base, price: 1280000 }, "2026-12-13").value.price, 1280000);
   assert.equal(validateSubscription({ ...base, price: 1280.6 }, "2026-12-13").value.price, 1281);
   assert.match(validateSubscription({ ...base, price: 200000000 }, "2026-12-13").error, /价格/);
-  // 人民币上限不变
   assert.match(validateSubscription({ ...base, currency: "CNY", price: 1280000 }, "2026-12-13").error, /价格/);
 });
 
@@ -527,11 +517,11 @@ test("买断转订阅、买断停订报错、续费价格校验、设置密钥�
   const today = todayInTimezone();
   const buyout = await addSub(env, cookie, { name: "买断软件", type: "buyout", start_date: addDays(today, -200), price: 128 });
   assert.equal(buyout.expiry_date, null);
-  // 买断停订明确报错，不静默无效
+  // 买断不能停订
   const cancel = await call(env, `/api/subscriptions/${buyout.id}`, { method: "PUT", cookie, body: { status: "cancelled" } });
   assert.equal(cancel.status, 400);
   assert.match(cancel.data.error, /买断/);
-  // 转回订阅（前端会带上重算的到期日和默认提醒）：不再是过期哑弹
+  // 转回订阅后恢复到期与提醒
   const back = await call(env, `/api/subscriptions/${buyout.id}`, {
     method: "PUT", cookie,
     body: { type: "subscription", expiry_date: addMonths(today, 1), reminder_days: "7,3,1,0", cycle_months: 1 },
@@ -540,19 +530,18 @@ test("买断转订阅、买断停订报错、续费价格校验、设置密钥�
   assert.equal(back.data.subscription.type, "subscription");
   assert.equal(back.data.subscription.days_left > 0, true);
   assert.equal(back.data.subscription.reminder_days, "7,3,1,0");
-  // 订阅转买断仍正常
   const toBuyout = await call(env, `/api/subscriptions/${buyout.id}`, { method: "PUT", cookie, body: { type: "buyout" } });
   assert.equal(toBuyout.data.subscription.type, "buyout");
   assert.equal(toBuyout.data.subscription.expiry_date, null);
 
-  // 续费价格校验：超大/Infinity 拒绝，正常取整
+  // 续费价格校验
   const sub = await addSub(env, cookie, { name: "月付", price: 25 });
   const badRenew = await call(env, `/api/subscriptions/${sub.id}/renew`, { method: "POST", cookie, body: { price: 1e15 } });
   assert.equal(badRenew.status, 400);
   const okRenew = await call(env, `/api/subscriptions/${sub.id}/renew`, { method: "POST", cookie, body: { price: 19.999 } });
   assert.equal(okRenew.data.subscription.price, 20);
 
-  // 设置密钥传对象 400，不存成 [object Object]
+  // 设置密钥只接受字符串和数字
   const badSecret = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "serverchan", sendkey: { x: 1 } } });
   assert.equal(badSecret.status, 400);
   const okSecret = await call(env, "/api/settings", { method: "POST", cookie, body: { channel: "telegram", chat_id: 12345 } });
@@ -600,7 +589,6 @@ test("会话令牌库里只存哈希，登出后失效", async () => {
   assert.equal((await call(env, "/api/subscriptions", { cookie })).status, 200);
   await call(env, "/api/logout", { method: "POST", cookie });
   assert.equal((await call(env, "/api/subscriptions", { cookie })).status, 401);
-  // 重新登录照常
   const again = await call(env, "/api/login", { method: "POST", body: { password: "secret123" } });
   assert.equal(again.status, 200);
   assert.equal((await call(env, "/api/subscriptions", { cookie: again.cookie })).status, 200);
@@ -644,8 +632,6 @@ test("CUSTOM_DOMAIN 域名校验", () => {
   assert.throws(() => normalizeCustomDomain("不是域名"));
 });
 
-// ---------- 必须改 1-10 回归测试 ----------
-
 async function rawCall(env, url, { method = "GET", body, cookie, headers = {} } = {}) {
   const res = await worker.fetch(new Request(url, {
     method,
@@ -674,7 +660,7 @@ test("1 图标只收位图：SVG/octet-stream 拒绝，PNG 带 CSP sandbox 与 n
     return svg.clone();
   });
   try {
-    // App Store 图是 SVG、favicon 也是 SVG：两条路都不能透传
+    // SVG 图标不透传
     const bad = await rawCall(env, "http://localhost/api/icon?name=TestApp&domain=example.com", { cookie });
     assert.equal(bad.status, 404);
   } finally { restore(); }
@@ -730,7 +716,7 @@ test("3 导入去重按出现次数：同名同价仅备注不同不丢，重复
   const list = (await call(env, "/api/subscriptions", { cookie })).data.subscriptions;
   assert.deepEqual(list.map((s) => s.notes).sort(), ["家人的", "我的"]);
 
-  // 库里已有 1 条同键、备份里 2 条：只补缺的那 1 条
+  // 同键记录只补缺失数量
   const fresh = await setupEnv();
   await addSub(fresh.env, fresh.cookie, { name: "iCloud", start_date: today, expiry_date: addDays(today, 30), price: 21, notes: "我的" });
   const partial = await call(fresh.env, "/api/import", { method: "POST", cookie: fresh.cookie, body: backup });
@@ -903,7 +889,7 @@ test("通知密钥输入框默认打码（type=password）", async () => {
     assert.match(html, new RegExp(`<input type="password" id="${id}"`), id);
     assert.match(html, new RegExp(`data-toggle="${id}"`), id);
   }
-  // Bot Token 例外 (xiaobai 定): 开头+星号显示, 点显示看完整, 不用 password 框免浏览器悬停眼睛干扰
+  // Bot Token 用 text 框加星号掩码，点显示看完整值
   assert.match(html, /<input type="text" id="sBotToken"/);
   assert.match(html, /data-toggle="sBotToken"/);
 });
@@ -948,37 +934,34 @@ test("定时触发没到推送时间不发且不占位，到点才发；手动�
   insertDue(env, 1);
   const restore = mockFetch(async () => Response.json({ ok: true, result: {} }));
   try {
-    // 北京时间 09:00 定时触发：没到 20:30，不发
+    // 未到推送时间不发送
     const today = todayInTimezone();
     const early = await runReminders(env, { scheduled: true, now: new Date(`${today}T01:00:00Z`) });
     assert.equal(early.sent, 0);
-    // 北京时间 20:30 定时触发：发（没被早上那次占位吞掉）
+    // 到点发送；提前触发不占位
     const due = await runReminders(env, { scheduled: true, now: new Date(`${today}T12:30:00Z`) });
     assert.equal(due.sent, 1);
   } finally { restore(); }
 });
 
 test("月均按开始日到到期日的实际跨度算，时长只是定位到期日", () => {
-  // 选了 1 个月但到期日手改成 2 个月后：月均按 2 个月摊
+  // 月均按手改后的实际跨度计算
   const manual = presentSubscription(
     { name: "m", price: 60, cycle_months: 1, start_date: "2026-12-14", expiry_date: "2027-02-14", auto_renew: 0 }, "2026-12-14");
   assert.equal(manual.monthly_cost, 30);
-  // 45 天跨度：1 个月 + 14/31 个月
   const span45 = presentSubscription(
     { name: "n", price: 45, cycle_months: 1, start_date: "2026-12-14", expiry_date: "2027-01-28", auto_renew: 0 }, "2026-12-14");
   assert.equal(span45.monthly_cost, +(45 / (1 + 14 / 31)).toFixed(2));
-  // 正好整年和旧算法一致
   const year = presentSubscription(
     { name: "y", price: 43.05, cycle_months: 12, start_date: "2026-02-21", expiry_date: "2027-02-21", auto_renew: 0 }, "2026-12-14");
   assert.equal(year.monthly_cost, +(43.05 / 12).toFixed(2));
 });
 
 test("月均整月容差：31 天制与实际月份差几天都按整月", () => {
-  // 2月1日开通、按 31 天算一个月，到期 3月4日：月均就是原价
+  // 31 天跨度按整月
   const by31 = presentSubscription(
     { name: "a", price: 60, cycle_months: 1, start_date: "2026-02-01", expiry_date: "2026-03-04", auto_renew: 0 }, "2026-02-01");
   assert.equal(by31.monthly_cost, 60);
-  // 差 1 天的也按整月
   const off1 = presentSubscription(
     { name: "b", price: 60, cycle_months: 1, start_date: "2026-12-14", expiry_date: "2027-01-15", auto_renew: 0 }, "2026-12-14");
   assert.equal(off1.monthly_cost, 60);

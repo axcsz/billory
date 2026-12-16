@@ -1,6 +1,4 @@
-// 部署前把 CUSTOM_DOMAIN（GitHub Variables 或 Secrets 里填的域名）写进 wrangler.toml，
-// 这样 wrangler deploy 会自动把域名绑到 Worker（custom_domain，HTTPS 自动配）。
-// 没填就什么都不做，照常部署到 workers.dev 地址。
+// 部署前把 CUSTOM_DOMAIN 写入 wrangler.toml 以绑定自定义域名；未设置则跳过。
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +9,7 @@ export function normalizeCustomDomain(raw) {
   if (domain.includes("/")) {
     throw new Error(`CUSTOM_DOMAIN「${raw}」带了路径，请只填域名本身，如 sub.example.com。`);
   }
-  // 只接受普通域名（子域名或裸域名），不接受通配符、IP、带端口或路径的写法。
+  // 只接受普通域名。
   if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)) {
     throw new Error(`CUSTOM_DOMAIN「${raw}」不是合法域名，请只填域名本身，如 sub.example.com（不要带 https:// 和路径）。`);
   }

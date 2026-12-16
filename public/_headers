@@ -1,13 +1,12 @@
-# 全站安全头。CSP 只放行本站资源 + 两个内联启动脚本（哈希，改内联脚本要同步更新，
-# test/property.test.mjs 有守卫测试会拦住对不上的情况）。
+# 全站安全头；改内联脚本时同步更新 CSP 哈希（有测试守卫）
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-SWeTI9c3AQZOChFmeAi/SW6oSUnpQxdjqy28EPMTdJM=' 'sha256-60ICAdwJ+v7VJWILXUulFIE2R1qIdEveFg+3S7MpFEA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-HqXiO+NGvS6rk9RsB7Si+aiCH6MqW5G9e+AXLN+c2Fs=' 'sha256-v4eJ25adEqb849TGpWVNOZYVG5FLFygL42UPu1fnmJc='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
-# 图标/manifest 长缓存；app.js/style.css/index.html 保持默认重新验证，更新后立刻生效
+# 图标、manifest 与字体文件设置缓存；app.js、style.css、fonts.css 每次重新验证
 /icon-192.png
   Cache-Control: public, max-age=2592000
 /icon-512.png

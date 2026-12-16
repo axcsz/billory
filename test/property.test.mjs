@@ -1,6 +1,4 @@
-// 属性测试：把历次修过的 bug 变成不变量，用固定种子的随机输入反复打。
-// 每条测试名都标了它守的是哪个旧 bug；种子固定，失败可复现（改种子能换一批输入）。
-// 不引 fast-check 等新依赖：一个 mulberry32 随机数 + 几个生成器就够，部署不用多装包。
+// 属性测试：固定种子随机输入，失败可复现
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +10,7 @@ import worker, {
   verifyPassword,
 } from "../src/index.js";
 
-// ---------- 随机工具（固定种子） ----------
+// 固定种子随机工具
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -63,7 +61,7 @@ function randomValidSub(today = "2026-12-14") {
   };
 }
 
-// ---------- 日期类旧 bug ----------
+// 日期
 test("属性·不存在的日期永远存不进去，合法日期往返不变（坏日期 500/存入）", () => {
   for (let i = 0; i < 500; i++) {
     const y = int(2019, 2033), m = int(0, 14), d = int(0, 35);
@@ -100,7 +98,7 @@ test("属性·diffDays 反对称且与加天数互逆", () => {
   }
 });
 
-// ---------- 校验类旧 bug：填错必须报错，不静默吞/钳/改 ----------
+// 输入校验
 test("属性·负数/超大/Infinity/非数字价格永远报错，合法价格按币种取整（负价格能存）", () => {
   const today = "2026-12-14";
   for (let i = 0; i < 300; i++) {
@@ -139,7 +137,6 @@ test("属性·提醒天数填错报错不吞，合法写法归一化为降序去
     assert.deepEqual(value.reminder_days.split(",").filter(Boolean).map(Number),
       [...new Set(tiers)].sort((a, b) => b - a));
   }
-  // parseReminderDays 本身：输出恒降序、去重、只含 0-365
   for (let i = 0; i < 200; i++) {
     const raw = Array.from({ length: int(0, 8) }, () => pick([int(-5, 400), "x", int(0, 30)])).join(",");
     const out = parseReminderDays(raw);
@@ -193,7 +190,7 @@ test("属性·校验结果再校验不变（导入导出往返不漂移），名
   }
 });
 
-// ---------- 币种旧 bug：混加、符号存库、日元小数 ----------
+// 币种
 test("属性·币种归一化幂等，旧符号/中文名对上代码，未知归人民币不丢条目", () => {
   const aliases = { "¥": "CNY", "￥": "CNY", "元": "CNY", RMB: "CNY", "人民币": "CNY", $: "USD", "美元": "USD",
     "€": "EUR", "£": "GBP", "JP¥": "JPY", "円": "JPY", "HK$": "HKD", "NT$": "TWD" };
@@ -216,7 +213,7 @@ test("属性·formatPrice 带对符号，日元永无小数且与人民币区分
   }
 });
 
-// ---------- 图标旧 bug：拿错图标、域名校验绕过 ----------
+// 图标
 test("属性·图标域名结果要么为空要么是干净域名，IP/localhost/带路径永不放行", () => {
   const domainRe = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
   for (let i = 0; i < 400; i++) {
@@ -260,7 +257,7 @@ test("属性·结果名不是以订阅名开头永不匹配，后缀剥干净（
   assert.equal(pickAppStoreIcon("不存在的应用", []), "");
 });
 
-// ---------- 提醒旧 bug：补发越档、过期天天发、买断/停订被提醒 ----------
+// 提醒
 test("属性·reminderDue 档位恒在用户设定内、不早于剩余天数，过期只认 0 档", () => {
   const today = "2026-12-14";
   for (let i = 0; i < 800; i++) {
@@ -298,7 +295,7 @@ test("属性·presentSubscription 月均与剩余天数恒对得上", () => {
   }
 });
 
-// ---------- 推送时间旧 bug ----------
+// 推送时间
 test("属性·推送时间只认整 5 分钟，窗口恒为到点后 60 分钟", () => {
   for (let i = 0; i < 300; i++) {
     const h = int(0, 25), m = int(0, 65);
@@ -309,16 +306,15 @@ test("属性·推送时间只认整 5 分钟，窗口恒为到点后 60 分钟",
   for (const target of ["00:00", "09:00", "10:00", "20:30", "23:55"]) {
     let dueMinutes = 0;
     for (let minute = 0; minute < 1440; minute += 5) {
-      // 北京时间 = UTC+8，构造对应 UTC 时刻
       const now = new Date(Date.UTC(2026, 11, 14, 0, minute - 8 * 60));
       if (isNotifyTimeDue(now, "Asia/Shanghai", target)) dueMinutes += 5;
     }
-    // 23:55 的窗口跨午夜到 00:55，全天数下来仍是完整的 60 分钟
+    // 跨午夜窗口仍为 60 分钟
     assert.equal(dueMinutes, 60, target);
   }
 });
 
-// ---------- 接口层：假 D1（数语句，顺带守响应速度预算） ----------
+// 接口测试与 D1 语句计数
 class FakeD1 {
   constructor() { this.db = new DatabaseSync(":memory:"); this.rounds = 0; }
   prepare(sql) {
@@ -435,7 +431,7 @@ test("属性·续费恒从 max(今天,原到期日) 顺延且开始日同步，�
     const { data } = await call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} });
     const base = expiry >= today ? expiry : today;
     assert.equal(data.subscription.start_date, base);
-    // 顺延一个实际跨度：整周期按月、手改跨度按天（生成器跨度为 cycle*30 天）
+    // 续费顺延一个实际跨度
     const [csy, csm, csd] = created.start_date.split("-").map(Number);
     const manualSpan = expiry !== addMonths(created.start_date, cycle)
       && !((created.anchor_day || 0) >= 29 && csd === new Date(Date.UTC(csy, csm, 0)).getUTCDate()
@@ -595,11 +591,11 @@ test("属性·提醒分片每片不超渠道上限且每条恰好送达一次，
   });
   try {
     const first = await runReminders(env);
-    assert.equal(first.ok, false); // 第一片失败
+    assert.equal(first.ok, false);
     const second = await runReminders(env);
     assert.equal(second.ok, true);
     const third = await runReminders(env);
-    assert.equal(third.sent, 0); // 全部送达后不再重复
+    assert.equal(third.sent, 0);
   } finally { restore(); }
   for (const content of sent) assert.ok(new TextEncoder().encode(content).length <= 2048);
   const lines = sent.flatMap((c) => c.split("\n").filter((l) => l.startsWith("•")));
@@ -625,7 +621,7 @@ test("属性·老库币种符号迁移为代码，迁移后冷请求只查一次
   await call(a.env, "/api/subscriptions", { method: "POST", cookie: a.cookie, body: { name: "旧", start_date: today, expiry_date: addDaysStr(today, 30), price: 10, currency: "CNY" } });
   a.env.DB.db.prepare("UPDATE subscriptions SET currency = '¥'").run();
   a.env.DB.db.prepare("DELETE FROM settings WHERE key = 'schema_version'").run();
-  resetSchemaCacheForTests(); // 模拟冷 isolate：标记没了，要靠版本检查发现老库并迁移
+  resetSchemaCacheForTests(); // 清缓存，模拟冷启动迁移
   const res = await call(a.env, "/api/subscriptions", { cookie: a.cookie });
   assert.equal(res.data.subscriptions[0].currency, "CNY");
   const stored = a.env.DB.db.prepare("SELECT currency FROM subscriptions").get();
@@ -639,7 +635,7 @@ test("速度预算·热请求 D1 往返不超标（首页列表/增删改/登录
     method: "POST", cookie, body: { name: "测速", start_date: today, expiry_date: addDaysStr(today, 30), price: 10 },
   })).data.subscription;
   const measure = async (fn) => { env.DB.rounds = 0; await fn(); return env.DB.rounds; };
-  // rounds 数的是语句执行次数；并行的两条在真 D1 上是一次等待，这里按条数封顶防回退
+  // rounds 按语句数计，不等于 D1 往返次数
   assert.ok(await measure(() => call(env, "/api/subscriptions", { cookie })) <= 2, "列表");
   assert.ok(await measure(() => call(env, "/api/status", { cookie })) <= 2, "状态");
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "PUT", cookie, body: { notes: "x" } })) <= 3, "编辑");
@@ -648,7 +644,6 @@ test("速度预算·热请求 D1 往返不超标（首页列表/增删改/登录
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "DELETE", cookie })) <= 2, "删除");
 });
 
-// ---------- 2026-12-14 极致打磨新增不变量 ----------
 test("属性·月末锚点续费不漂移（1月31日续两次回3月31日）", () => {
   for (let i = 0; i < 200; i++) {
     const y = int(2024, 2032), anchor = int(28, 31), cycle = pick([1, 3, 6, 12]);
@@ -682,7 +677,7 @@ test("属性·乐观锁：旧 updated_at 的编辑/续费/删除恒 409 且不�
   const after = (await call(env, "/api/subscriptions", { cookie })).data.subscriptions[0];
   assert.equal(after.expiry_date, created.expiry_date);
   assert.equal(after.notes, "");
-  // 带正确版本能成功；删掉后再操作是 404 不是 500
+  // 正确版本可续费；删除后返回 404
   const ok = await call(env, `/api/subscriptions/${created.id}/renew`, {
     method: "POST", cookie, body: { expected_updated_at: created.updated_at },
   });
@@ -806,7 +801,7 @@ test("属性·提醒占位崩溃回收：未确认占位超15分钟重发，已�
     method: "POST", cookie,
     body: { name: "回收", start_date: today, expiry_date: addDaysStr(today, 3), price: 1, reminder_days: "3" },
   })).data.subscription;
-  // 模拟上次占位后崩溃：未确认且已过 20 分钟
+  // 造一条超时未确认的提醒占位
   env.DB.db.prepare(
     "INSERT INTO reminder_log (subscription_id, expiry_date, days_left, sent_date, claimed_at, sent) VALUES (?, ?, 3, ?, ?, 0)"
   ).run(created.id, created.expiry_date, today, Date.now() - 20 * 60000);
@@ -854,7 +849,7 @@ test("属性·启用加密后明文配置读到即自动加密，内容不变", 
     body: { channel: "telegram", bot_token: "123456:PLAIN-TOKEN", chat_id: "-1001", notify_time: "10:00" },
   });
   let raw = env.DB.db.prepare("SELECT value FROM settings WHERE key = 'notify_config'").get().value;
-  assert.ok(raw.includes("PLAIN-TOKEN")); // 没钥匙时明文
+  assert.ok(raw.includes("PLAIN-TOKEN"));
   env.NOTIFY_ENCRYPTION_KEY = "auto-generated-key";
   const got = await call(env, "/api/settings", { cookie });
   assert.equal(got.data.notify.has_bot_token, true);
@@ -868,7 +863,7 @@ test("属性·支出趋势跟随所选币种，不锁死主币种", async () => 
   const trendBlock = appJs.slice(appJs.indexOf("const now = new Date();"), appJs.indexOf("const total = allCats.reduce"));
   assert.ok(trendBlock.includes("!== selectedCurrency"));
   assert.ok(!trendBlock.includes("primary"), "趋势计算不许再引用主币种");
-  assert.ok(appJs.includes("currencyLabel(selectedCurrency)"), "趋势副标题要标所选币种");
+  assert.ok(appJs.includes("近 6 个月每月支出（${selectedLabel}）"), "趋势副标题要标所选币种");
 });
 
 test("属性·编辑/停订/删除直接在卡片上，不藏更多菜单", async () => {
@@ -938,8 +933,7 @@ test("属性·A 设置式骨架: 灰底分组卡与底部标签栏", async () =>
 test("属性·分类支出跟随所选币种不混币种", async () => {
   const { readFileSync } = await import("node:fs");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.ok(app.includes("趋势图和分类图都跟随费用卡所选币种"));
-  assert.ok(!app.includes("分类图仍按主币种"));
+  assert.ok(app.includes("normalizeCurrency(s.currency) !== selectedCurrency"));
 });
 
 test("属性·时长选择最长 1 年、各币种汇总有才显示", async () => {
@@ -1002,7 +996,7 @@ test("属性·fonts.css 引用的分片文件齐全", async () => {
 });
 
 test("属性·月均容差只容多出来的天数", () => {
-  assert.equal(periodMonths("2026-02-01", "2026-03-04"), 1); // 31 天制
+  assert.equal(periodMonths("2026-02-01", "2026-03-04"), 1); // 31 天跨度按整月
   assert.equal(periodMonths("2026-12-14", "2027-01-15"), 1);
   assert.ok(periodMonths("2026-01-01", "2026-01-29") < 1); // 28 天短周期按比例
   assert.ok(periodMonths("2026-03-01", "2026-03-29") < 1);

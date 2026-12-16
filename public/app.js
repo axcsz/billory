@@ -44,7 +44,7 @@ async function api(path, options = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.ok === false) {
-    // 会话过期了就回到登录页，别停在旧数据上
+    // 会话过期时回到登录页。
     if (res.status === 401 && !["/api/login", "/api/setup", "/api/password"].includes(path)) {
       subscriptions = [];
       showAuth();
@@ -59,6 +59,10 @@ function shortDate(dateStr) {
   return `${y}/${m}/${d}`;
 }
 
+function localDateStr(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -71,7 +75,7 @@ const AVATAR_COLORS = [
   ["#f4d2cc", "#96504a"], ["#cfe6da", "#2f6b5e"],
 ];
 
-// 常见 app 名字 -> 官网域名，用来自动取图标；识别不到可用彩色字头像，或在编辑里手填域名
+// 常见应用名对应官网域名，供自动取图标；识别不到用首字头像。
 const ICON_DOMAINS = {
   "爱奇艺": "iqiyi.com", "腾讯视频": "v.qq.com", "优酷": "youku.com", "哔哩哔哩": "bilibili.com",
   "bilibili": "bilibili.com", "b站": "bilibili.com", "芒果tv": "mgtv.com", "芒果": "mgtv.com",
@@ -107,13 +111,13 @@ const ICON_DOMAINS = {
   "lightroom": "adobe.com", "photoshop": "adobe.com", "剪辑": "capcut.cn",
   "樱桃": "cherry.com", "网易": "163.com", "有道": "youdao.com", "扇贝": "shanbay.com",
   "多邻国": "duolingo.com", "duolingo": "duolingo.com", "薄荷": "boohee.com",
-  "keep": "gotokeep.com", "咕咚": "codoon.com", "悦跑圈": "joyrun.com",
+  "咕咚": "codoon.com", "悦跑圈": "joyrun.com",
   "墨迹天气": "moji.com", "彩云天气": "caiyunapp.com", "航旅纵横": "umetrip.com",
   "携程": "ctrip.com", "飞猪": "fliggy.com", "去哪儿": "qunar.com", "马蜂窝": "mafengwo.cn",
   "大众点评": "dianping.com", "闲鱼": "goofish.com", "转转": "zhuanzhuan.com",
   "同花顺": "10jqka.com.cn", "东方财富": "eastmoney.com", "雪球": "xueqiu.com",
   "虎牙": "huya.com", "斗鱼": "douyu.com", "快手": "kuaishou.com", "西瓜视频": "ixigua.com",
-  "咪咕": "miguvideo.com", "央视频": "yangshipin.cn", "学习强国": "xuexi.cn",
+  "咪咕": "miguvideo.com", "央视频": "yangshipin.cn",
 };
 
 function iconDomainFor(sub) {
@@ -136,10 +140,10 @@ function avatar(sub) {
 }
 
 
-// 分类列表只在 index.html 的下拉选项里维护一份，这里派生，避免两处改漏一处
+// 分类以 index.html 的下拉选项为准，这里派生。
 const CATEGORIES = [...$("fCategory").options].map((o) => o.value).filter((v) => v && v !== "__custom__");
 const isBuyout = (s) => s.type === "buyout";
-// 图标加载完淡入、失败移除露出首字头像（load/error 不冒泡，用捕获阶段委托）
+// 图标加载后淡入，失败时显示首字头像。
 document.addEventListener("load", (e) => {
   if (e.target.classList?.contains("avatar-img")) e.target.classList.add("loaded");
 }, true);
@@ -173,18 +177,17 @@ function renderStats() {
   const expiredCount = active.filter((s) => s.days_left < 0).length;
   $("statSoon").textContent = soonCount;
   const next = active.filter((s) => s.days_left >= 0).sort((x, y) => x.days_left - y.days_left)[0];
-  $("subtitle").textContent = "订阅助手";
   $("statExpired").textContent = expiredCount;
   const nextEl = $("statNext");
   nextEl.hidden = !next && !expiredCount;
   const calIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-  nextEl.dataset.filter = expiredCount ? "expired" : "soon";
+  nextEl.dataset.statFilter = expiredCount ? "expired" : "soon";
   nextEl.innerHTML = expiredCount
     ? `${calIcon}<span class="next-text">有 ${expiredCount} 条已过期</span><span class="badge danger">去续费</span>`
     : next ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>` : "";
   $("statSoon").closest(".mini-stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".mini-stat").classList.toggle("zero", expiredCount === 0);
-  // 按币种分别算月费，绝不混加（不做汇率换算）；主数字优先人民币，没有人民币订阅时用条数最多的币种
+  // 按币种分别统计，不混加；主币种优先人民币。
   const byCurrency = new Map();
   for (const s of active) {
     const code = normalizeCurrency(s.currency);
@@ -194,7 +197,6 @@ function renderStats() {
     byCurrency.set(code, entry);
   }
   const primary = pickPrimaryCurrency(byCurrency);
-  const primaryMonthly = byCurrency.get(primary)?.monthly || 0;
   const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
   if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
@@ -205,7 +207,7 @@ function renderStats() {
   zeroEl.hidden = !(hasAny && active.length === 0);
   if (!zeroEl.hidden) zeroEl.textContent = "现在没有计入每月支出的订阅（买断不计入，停订的不提醒）。点右上「+ 添加」加一条。";
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
-  // 各币种汇总：有几个币种显示几行（只有一个时上面大数字已说明，不重复）；点一行切换查看
+  // 多币种时逐行汇总，点击切换查看币种。
   const summaryEl = $("currencySummary");
   summaryEl.hidden = allCurrencies.length < 2;
   summaryEl.dataset.count = allCurrencies.length;
@@ -224,25 +226,23 @@ function renderStats() {
   }
   const allCats = [...catMap.entries()].sort((x, y) => y[1] - x[1]);
   const cats = allCats.slice(0, 8);
-  const showCharts = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
-  // 趋势图和分类图都跟随费用卡所选币种
+  // 图表跟随所选币种。
   const showTrend = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
-  $("categoryWrap").hidden = !showCharts && !showTrend;
+  $("categoryWrap").hidden = !showTrend;
   $("categoryCard").hidden = cats.length < 1;
   $("trendCard").hidden = !showTrend;
   $("categoryWrap").classList.toggle("single", cats.length < 1 || !showTrend);
-  const currencyLabel = (code) => CURRENCY_NAMES[code] || code;
-  const selectedLabel = currencyLabel(selectedCurrency);
-  $("trendSub").textContent = `近 6 个月每月支出（${currencyLabel(selectedCurrency)}）`;
+  const selectedLabel = CURRENCY_NAMES[selectedCurrency] || selectedCurrency;
+  $("trendSub").textContent = `近 6 个月每月支出（${selectedLabel}）`;
   $("categorySub").textContent = allCats.length > 8
     ? `各分类每月支出（${selectedLabel}，前 8 个）`
     : `各分类每月支出（${selectedLabel}）`;
-  // 图表数据没变就不重建 SVG（搜索打字时不闪、不费电）
-  const signature = JSON.stringify([primary, primaryMonthly, selectedCurrency, shownMonthly, cats,
+  // 数据未变时不重建图表。
+  const signature = JSON.stringify([selectedCurrency, shownMonthly, cats,
     active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
-  if ((showCharts || showTrend) && signature !== chartSignature) {
+  if (showTrend && signature !== chartSignature) {
     chartSignature = signature;
-    // 趋势折线 + 分类柱状图: 纯 SVG 无依赖, 只算所选币种不混币种; 趋势按订阅开始日推算
+    // 纯 SVG 图表，只算所选币种。
     const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--chart-${i})`);
     const W = 520, H = 176, padL = 46, padT = 10, plotH = 128, plotW = W - padL - 16;
     const grid = (max) => [0, 1, 2, 3].map((i) => {
@@ -258,11 +258,8 @@ function renderStats() {
       let sum = 0;
       for (const sub of active) {
         if (normalizeCurrency(sub.currency) !== selectedCurrency || !sub.monthly_cost) continue;
-        // 按录入时间判断存续：续费会更新 start_date，按它算历史月份会掉到 0
-        const since = sub.created_at ? new Date(sub.created_at) : null;
-        const sinceStr = since
-          ? `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`
-          : sub.start_date;
+        // 存续按录入时间算，续费改 start_date 不影响历史月份。
+        const sinceStr = sub.created_at ? localDateStr(new Date(sub.created_at)) : sub.start_date;
         if (sinceStr && sinceStr > endStr) continue;
         sum += sub.monthly_cost;
       }
@@ -287,7 +284,7 @@ function renderStats() {
 }
 function renderList() {
   const keyword = $("searchInput").value.trim().toLowerCase();
-  // 排序：订阅中（快到期在前）-> 买断（最近买的在前）-> 已停订
+  // 排序：订阅中、买断、已停订。
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
   $("sortNote").textContent = subscriptions.some(isBuyout)
     ? "按到期日排，快到期的在前，买断在后"
@@ -383,7 +380,7 @@ function renderList() {
   }).join("");
 }
 
-// 增删改接口都返回了最新那一条，直接更新本地列表重绘，不再整表重拉一遍
+// 用接口返回的单条记录更新本地列表。
 function upsertLocal(sub) {
   const i = subscriptions.findIndex((s) => s.id === sub.id);
   if (i >= 0) subscriptions[i] = sub; else subscriptions.push(sub);
@@ -399,7 +396,7 @@ async function loadSubscriptions() {
     render();
   } catch (err) {
     $("loadingHint").hidden = true;
-    // 已有列表时保留旧数据只提示，不清掉统计和列表造成自相矛盾
+    // 刷新失败时保留现有列表。
     if (subscriptions.length) { toast("刷新失败：" + err.message); return; }
     $("list").innerHTML = "";
     $("emptyHint").hidden = false;
@@ -407,25 +404,19 @@ async function loadSubscriptions() {
   }
 }
 
-// 主屏幕 App 挂后台过夜：回到前台且日期变了就重拉，「剩 X 天」不过期
+// 回到前台且日期已变时重新拉取。
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || $("appSection").hidden) return;
-  const now = new Date();
-  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  if (today && localToday !== today) loadSubscriptions();
+  if (today && localDateStr(new Date()) !== today) loadSubscriptions();
 });
 
-// 首页 / 订阅 两页切换: 首页只看概览图表, 订阅页只看列表
+// 首页看概览，订阅页看列表。
 let currentPage = "home";
 function showPage(page, push = true) {
   if (page !== "settings") currentPage = page;
   $("homeView").hidden = page !== "home";
   $("subsView").hidden = page !== "subs";
-  document.querySelectorAll("[data-page]").forEach((b) => {
-    const on = b.dataset.page === page;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-pressed", String(on));
-  });
+  syncPressed(document.querySelectorAll("[data-page]"), (b) => b.dataset.page === page);
   if (push) {
     const hash = page === "subs" ? "#subs" : "";
     if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
@@ -455,13 +446,11 @@ function showApp() {
 }
 
 function showAuth() {
-  // 会话过期时先关掉所有弹窗，别让设置/编辑框浮在登录页上；密码框清空不留
+  // 会话过期时关闭弹窗并清空密码框。
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  $("authPassword").value = "";
-  $("authPasswordConfirm").value = "";
-  $("sCurrentPassword").value = "";
-  $("sNewPassword").value = "";
-  $("sNewPasswordConfirm").value = "";
+  for (const id of ["authPassword", "authPasswordConfirm", "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
+    $(id).value = "";
+  }
   $("loadingHint").hidden = true;
   $("authCard").hidden = false;
   $("settingsDialog").hidden = true;
@@ -474,10 +463,10 @@ function showAuth() {
     : "设置登录密码，以后打开都要输入。";
   $("authSubmit").textContent = initialized ? "登录" : "设置密码并进入";
   $("authPassword").autocomplete = initialized ? "current-password" : "new-password";
-  // 首次设密码要输两遍确认：输错一位就锁死自己，只能去数据库删密码重设
+  // 首次设密码需二次确认，防输错锁死。
   $("authConfirmLabel").hidden = initialized;
   $("authPasswordConfirm").required = !initialized;
-  // 8 位要求只管新设密码；老密码可能是 6 位，登录时不能拦
+  // 8 位要求只管新设密码，登录不拦旧短密码。
   $("authPassword").minLength = initialized ? 0 : 8;
   $("authPassword").placeholder = initialized ? "输入密码…" : "至少 8 位…";
 }
@@ -486,7 +475,7 @@ async function init() {
   const params = new URLSearchParams(location.search);
   if (["soon", "expired", "cancelled", "buyout"].includes(params.get("filter"))) setFilter(params.get("filter"));
   if (params.get("q")) $("searchInput").value = params.get("q");
-  // 页面一打开就并行发出的列表请求（index.html 里）：已登录直接用，省掉先问状态再拉列表的串行等待
+  // 复用页面打开时并行发出的列表请求。
   const boot = window.__bootSubs ? await window.__bootSubs : null;
   if (boot && boot.status === 200 && boot.data.ok) {
     initialized = true;
@@ -556,19 +545,21 @@ function syncUrl() {
   history.replaceState(null, "", (qs ? `?${qs}` : location.pathname) + location.hash);
 }
 
-function setFilter(next) {
-  filter = next;
-  document.querySelectorAll("#filterTabs button").forEach((b) => {
-    const on = b.dataset.filter === next;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-pressed", String(on));
-  });
-  document.querySelectorAll("[data-stat-filter]").forEach((b) => {
-    const on = b.dataset.statFilter === next;
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-pressed", String(on));
+function syncPressed(elements, isOn) {
+  elements.forEach((el) => {
+    const on = isOn(el);
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", String(on));
   });
 }
+
+function setFilter(next) {
+  filter = next;
+  syncPressed(document.querySelectorAll("#filterTabs button"), (b) => b.dataset.filter === next);
+  syncPressed(document.querySelectorAll("[data-stat-filter]"), (b) => b.dataset.statFilter === next);
+}
+function applyListChange() { renderList(); syncUrl(); }
+
 document.querySelectorAll("[data-stat-filter]").forEach((b) => {
   b.addEventListener("click", () => { setFilter(b.dataset.statFilter); renderList(); showPage("subs"); syncUrl(); });
 });
@@ -577,19 +568,19 @@ let searchTimer = null;
 $("searchInput").addEventListener("input", (e) => {
   if (e.isComposing) return; // 拼音组词中不搜，选完词再搜
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { renderList(); syncUrl(); }, 120);
+  searchTimer = setTimeout(applyListChange, 120);
 });
-$("searchInput").addEventListener("compositionend", () => { renderList(); syncUrl(); });
+$("searchInput").addEventListener("compositionend", applyListChange);
 $("searchClear").addEventListener("click", () => {
   $("searchInput").value = "";
-  renderList(); syncUrl();
+  applyListChange();
   $("searchInput").focus();
 });
 $("filterTabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-filter]");
   if (!btn) return;
   setFilter(btn.dataset.filter);
-  renderList(); syncUrl();
+  applyListChange();
 });
 $("emptyHint").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-empty-action]");
@@ -597,10 +588,10 @@ $("emptyHint").addEventListener("click", (e) => {
   if (btn.dataset.emptyAction === "retry") loadSubscriptions();
   else if (btn.dataset.emptyAction === "add") openEdit();
   else if (btn.dataset.emptyAction === "clear-search") $("searchClear").click();
-  else { setFilter("all"); renderList(); syncUrl(); }
+  else { setFilter("all"); applyListChange(); }
 });
 
-// ---------- 添加 / 编辑 ----------
+// 添加 / 编辑
 
 let expiryManual = false;
 function syncExpiry() {
@@ -625,7 +616,7 @@ function syncTypeFields() {
 }
 let prevFormType = "subscription";
 document.querySelectorAll('input[name="fType"]').forEach((r) => r.addEventListener("change", () => {
-  // 从买断切回订阅：到期日按开始日+时长自动填、提前提醒恢复默认，别留一条过期且不提醒的哑弹
+  // 买断切回订阅时补到期日并恢复默认提醒。
   if (formType() === "subscription" && prevFormType === "buyout") {
     if ($("fStart").value) $("fExpiry").value = addMonths($("fStart").value, parseInt($("fCycle").value, 10));
     expiryManual = false;
@@ -656,7 +647,7 @@ function categoryValue() {
     : $("fCategory").value;
 }
 
-// 到期前提醒: 下拉多选, 选中值同步回隐藏输入框 fReminder（逗号分隔, 和原来一致）
+// 提醒多选值同步到隐藏输入框（逗号分隔）。
 const REMINDER_PRESETS = [30, 14, 7, 3, 1, 0];
 const reminderDayLabel = (d) => d === 0 ? "当天" : `提前 ${d} 天`;
 function syncReminderSelect() {
@@ -681,30 +672,29 @@ $("fReminderPanel").addEventListener("change", () => {
   $("fReminder").value = values.join(",");
   syncReminderSelect();
 });
+function closeReminderPanel(focusButton = false) {
+  $("fReminderPanel").hidden = true;
+  $("fReminderBtn").setAttribute("aria-expanded", "false");
+  if (focusButton) $("fReminderBtn").focus();
+}
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".reminder-select") && !$("fReminderPanel").hidden) {
-    $("fReminderPanel").hidden = true;
-    $("fReminderBtn").setAttribute("aria-expanded", "false");
-  }
+  if (!e.target.closest(".reminder-select") && !$("fReminderPanel").hidden) closeReminderPanel();
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("fReminderPanel").hidden) {
     e.preventDefault();
-    $("fReminderPanel").hidden = true;
-    $("fReminderBtn").setAttribute("aria-expanded", "false");
-    $("fReminderBtn").focus();
+    closeReminderPanel(true);
   }
 });
 
 function openEdit(sub = null) {
   document.querySelector(`input[name="fType"][value="${sub && isBuyout(sub) ? "buyout" : "subscription"}"]`).checked = true;
   $("editError").hidden = true;
-  fieldError("fName", "nameError", "");
-  fieldError("fPrice", "priceError", "");
-  fieldError("fReminder", "reminderError", "");
-  fieldError("fExpiry", "expiryError", "");
-  fieldError("fStart", "startError", "");
-  // 到期日是按开始日+时长自动算的就继续联动；手改过的才锁定不覆盖
+  for (const [input, error] of [["fName", "nameError"], ["fPrice", "priceError"],
+    ["fReminder", "reminderError"], ["fExpiry", "expiryError"], ["fStart", "startError"]]) {
+    fieldError(input, error, "");
+  }
+  // 自动到期日随开始日和时长联动，手改值不覆盖。
   expiryManual = isExpiryManual(sub);
   fieldError("fIconDomain", "iconDomainError", "");
   $("fId").value = sub ? sub.id : "";
@@ -737,7 +727,7 @@ function openEdit(sub = null) {
   prevFormType = formType();
   syncPriceLimits();
   syncTypeFields();
-  // 记下打开弹窗时的原记录，保存时只发改过的字段（双设备不互相覆盖）
+  // 保存时只提交改动字段，避免覆盖其他设备的新改动。
   editOriginal = sub ? {
     name: sub.name, category: sub.category || "", type: sub.type,
     price: sub.price, start_date: sub.start_date, cycle_months: sub.cycle_months,
@@ -753,7 +743,7 @@ function openEdit(sub = null) {
 }
 
 
-// 页面内确认框，替代浏览器原生 confirm：样式跟账本风一致，也能被自动化测试点到。
+// 页面内确认框，替代原生 confirm。
 let confirmResolve = null;
 function askConfirm(message, okText = "确定", danger = false) {
   $("confirmText").textContent = message;
@@ -795,12 +785,7 @@ $("authShow").addEventListener("click", () => {
   input.type = show ? "text" : "password";
   $("authShow").textContent = show ? "隐藏" : "显示";
 });
-$("addBtn").addEventListener("click", () => openEdit());
-$("homeAddBtn").addEventListener("click", () => openEdit());
-$("statNext").addEventListener("click", () => {
-  setFilter($("statNext").dataset.filter || "soon");
-  renderList(); showPage("subs"); syncUrl();
-});
+for (const id of ["addBtn", "homeAddBtn"]) $(id).addEventListener("click", () => openEdit());
 $("editCancel").addEventListener("click", closeEdit);
 
 function fieldError(inputId, errorId, msg) {
@@ -855,7 +840,6 @@ $("editForm").addEventListener("submit", async (e) => {
     status: existing ? existing.status : "active",
     currency: $("fCurrency").value,
   };
-  // 编辑只发改过的字段，没改动就不发请求
   const toSend = id && editOriginal ? changedFields(editOriginal, payload) : payload;
   if (id && !Object.keys(toSend).length) {
     editSnapshot = editFormSnapshot();
@@ -896,7 +880,7 @@ $("editForm").addEventListener("submit", async (e) => {
   }
 });
 
-// 列表重绘后把焦点放回同条目的同类按钮，键盘用户不用从头 Tab
+// 重绘后恢复原按钮焦点。
 function restoreActionFocus(id, action) {
   document.querySelector(`#list button[data-id="${Number(id)}"][data-action="${action}"]`)?.focus();
 }
@@ -962,7 +946,7 @@ $("list").addEventListener("click", async (e) => {
   }
 });
 
-// ---------- 设置 ----------
+// 设置
 
 const CHANNEL_HINTS = {
   none: "不推送，只在页面里看到期。",
@@ -1013,13 +997,11 @@ async function saveSettings() {
       bark_server: $("sBarkServer").value,
     }),
   });
-  savedChannel = $("sChannel").value;
   const data = await api("/api/settings");
   refreshSecretHints(data.notify);
   settingsSnapshot = settingsFormSnapshot();
 }
 
-let savedChannel = "none";
 const SECRET_FIELDS = { sSendkey: "sendkey", sToken: "token", sWecomWebhook: "wecom_webhook", sWebhook: "webhook", sBotToken: "bot_token", sChatId: "chat_id", sBarkKey: "bark_key", sBarkServer: "bark_server" };
 const SECRET_PLACEHOLDERS = {
   sSendkey: "SCT 开头的一串…", sToken: "在 pushplus.plus 复制…",
@@ -1035,7 +1017,7 @@ function refreshSecretHints(notify) {
   for (const [id, key] of Object.entries(SECRET_FIELDS)) {
     $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改…" : SECRET_PLACEHOLDERS[id];
   }
-  // Bot Token 显示开头小部分+星号，点「显示」看完整；Chat ID 直接显示填的值
+  // Bot Token 默认打码；Chat ID 直接显示。
   savedBotToken = notify.bot_token || "";
   const bot = $("sBotToken");
   bot.type = "text";
@@ -1055,8 +1037,7 @@ async function openSettings() {
     toast("设置没打开：" + err.message);
     return;
   }
-  savedChannel = data.notify.channel || "none";
-  $("sChannel").value = savedChannel;
+  $("sChannel").value = data.notify.channel || "none";
   $("sNotifyTime").value = data.notify.notify_time || "09:00";
   for (const id of [...Object.keys(SECRET_FIELDS), "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
     $(id).value = "";
@@ -1072,11 +1053,7 @@ async function openSettings() {
   markActive();
   $("appSection").hidden = true;
   $("settingsDialog").hidden = false;
-  document.querySelectorAll("[data-page]").forEach((b) => {
-    const on = b.dataset.page === "settings";
-    b.classList.toggle("active", on);
-    b.setAttribute("aria-pressed", String(on));
-  });
+  syncPressed(document.querySelectorAll("[data-page]"), (b) => b.dataset.page === "settings");
   if (location.hash !== "#settings") history.pushState(null, "", "#settings");
   window.scrollTo(0, 0);
   settingsSnapshot = settingsFormSnapshot();
@@ -1108,7 +1085,7 @@ window.addEventListener("popstate", async () => {
   }
 });
 
-// 通知密钥默认打码，点「显示」才临时看明文核对粘贴内容。
+// 密钥默认打码，点击临时显示明文。
 document.querySelectorAll("[data-toggle]").forEach((btn) => {
   btn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -1148,31 +1125,23 @@ $("settingsForm").addEventListener("submit", async (e) => {
   }
 });
 
-$("testNotifyBtn").addEventListener("click", async () => {
-  setBusy($("testNotifyBtn"), true, "发送中…");
+async function runSettingsAction(btnId, busyText, path, message) {
+  setBusy($(btnId), true, busyText);
   try {
     await saveSettings();
-    const data = await api("/api/settings/test-notify", { method: "POST", body: "{}" });
-    settingsNotice(data.message + "，看看手机收到没有。");
+    const data = await api(path, { method: "POST", body: "{}" });
+    settingsNotice(message(data));
   } catch (err) {
     settingsNotice(err.message, true);
   } finally {
-    setBusy($("testNotifyBtn"), false);
+    setBusy($(btnId), false);
   }
-});
-
-$("runRemindersBtn").addEventListener("click", async () => {
-  setBusy($("runRemindersBtn"), true, "检查中…");
-  try {
-    await saveSettings();
-    const data = await api("/api/reminders/run", { method: "POST", body: "{}" });
-    settingsNotice(data.message);
-  } catch (err) {
-    settingsNotice(err.message, true);
-  } finally {
-    setBusy($("runRemindersBtn"), false);
-  }
-});
+}
+$("testNotifyBtn").addEventListener("click", () =>
+  runSettingsAction("testNotifyBtn", "发送中…", "/api/settings/test-notify",
+    (data) => data.message + "，看看手机收到没有。"));
+$("runRemindersBtn").addEventListener("click", () =>
+  runSettingsAction("runRemindersBtn", "检查中…", "/api/reminders/run", (data) => data.message));
 
 for (const id of ["sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
   $(id).addEventListener("keydown", (e) => {
@@ -1207,9 +1176,7 @@ $("changePasswordBtn").addEventListener("click", async () => {
         new_password: $("sNewPassword").value,
       }),
     });
-    $("sCurrentPassword").value = "";
-    $("sNewPassword").value = "";
-    $("sNewPasswordConfirm").value = "";
+    for (const id of ["sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) $(id).value = "";
     toast("密码已修改，其他设备需要重新登录");
   } catch (err) {
     toast(err.message);
@@ -1273,8 +1240,7 @@ init().catch((err) => {
   $("authError").hidden = false;
 });
 
-// ---- 外观三维度 (2026-12-13): 主题(配色) x 布局(舒适/紧凑) x 色彩模式(浅/深/跟随系统), 存本机浏览器 ----
-// 内联脚本已按存的选择设好 data-theme/data-layout/data-color-mode/data-mode 防闪, 这里只管弹窗与切换
+// 外观分主题、布局、色彩模式三项，存本机；首屏由内联脚本预设防闪烁。
 const THEMES = [
   ["fresh", "翡翠绿", "#f2f2f7", "#0d7a4c", "#000000", "#ffffff"],
   ["warm", "蜜橘橙", "#f7f1e8", "#c74524", "#171008", "#241a10"],
@@ -1289,13 +1255,12 @@ function resolveMode() {
     ? (systemDark.matches ? "dark" : "light") : rootEl.dataset.colorMode;
 }
 function markActive() {
-  const sync = (el, on) => { el.classList.toggle("active", on); el.setAttribute("aria-pressed", String(on)); };
-  document.querySelectorAll(".theme-option").forEach((el) => sync(el, el.dataset.theme === rootEl.dataset.theme));
-  document.querySelectorAll("#layoutSeg button").forEach((el) => sync(el, el.dataset.value === rootEl.dataset.layout));
-  document.querySelectorAll("#modeSeg button").forEach((el) => sync(el, el.dataset.value === rootEl.dataset.colorMode));
+  syncPressed(document.querySelectorAll(".theme-option"), (el) => el.dataset.theme === rootEl.dataset.theme);
+  syncPressed(document.querySelectorAll("#layoutSeg button"), (el) => el.dataset.value === rootEl.dataset.layout);
+  syncPressed(document.querySelectorAll("#modeSeg button"), (el) => el.dataset.value === rootEl.dataset.colorMode);
   syncThemeColor();
 }
-// 浏览器栏颜色跟当前主题走（读 CSS 变量 --bg），不只跟系统深浅
+// 浏览器栏颜色跟随当前主题背景。
 function syncThemeColor() {
   const bg = getComputedStyle(rootEl).getPropertyValue("--bg").trim();
   if (!bg) return;
