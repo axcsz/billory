@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     # Cloudflare 密钥只注入需要的步骤，避免依赖安装脚本读取
     steps:
