@@ -585,7 +585,7 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 }
 @media (min-width: 768px) {
   .summary-main {
-    grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);
     align-items:stretch;
   }
   .summary-side {
@@ -884,7 +884,7 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
   margin-bottom:20px;
 }
 @media (min-width: 820px) {
-  .charts-row { grid-template-columns:1.25fr 1fr; }
+  .charts-row { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); }
   .charts-row.single { grid-template-columns:1fr; }
 }
 .chart-card { padding:20px 22px 16px; margin-bottom:0; }
