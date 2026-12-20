@@ -988,6 +988,10 @@ test("属性·首页近期到期续费不依赖列表筛选、分类精确筛选
   assert.ok(css.includes(".avatar-img {") && css.includes("position:absolute; inset:0"), "真实图标绝对定位盖住首字，不被挤裁切");
   assert.ok(html.includes('id="attentionBanner"') && app.includes("项订阅已过期，请及时确认是否续费或停订"), "有过期订阅时首页出红色横幅");
   assert.ok(css.includes(".attention-banner[hidden] { display:none; }"), "没过期时横幅真隐藏");
+  assert.ok(html.includes('data-view-mode="table"') && html.includes('data-view-mode="card"'), "订阅页有表格/卡片切换");
+  assert.ok(app.includes("sm-view-mode") && app.includes("renderTable"), "表格/卡片选择记住并渲染表格");
+  assert.ok(html.includes('data-page="calendar"') && html.includes('id="calendarView"'), "导航有日历页");
+  assert.ok(app.includes("renderCalendar") && app.includes("#calendar"), "日历渲染并支持地址直达");
 });
 
 test("属性·样式文件括号配平", async () => {

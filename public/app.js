@@ -10,6 +10,10 @@ let selectedCurrency = "";
 let today = "";
 let filter = "all";
 let categoryFilter = "";
+let viewMode = "card";
+try {
+  if (localStorage.getItem("sm-view-mode") === "table") viewMode = "table";
+} catch { /* 隐私模式读不到就用卡片 */ }
 let initialized = true;
 
 function setBusy(btn, busy, busyText) {
@@ -169,7 +173,7 @@ function cycleProgress(sub) {
 }
 
 let chartSignature = "";
-function render() { renderStats(); renderList(); }
+function render() { renderStats(); renderList(); renderCalendar(); }
 function renderStats() {
   $("summaryCard").setAttribute("aria-busy", "false");
   const active = subscriptions.filter((s) => s.status === "active" && !isBuyout(s));
@@ -350,6 +354,40 @@ function renderStats() {
   }
 
 }
+function subActions(s) {
+  if (isBuyout(s)) {
+    return `<button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
+          <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>`;
+  }
+  return `${s.status === "active"
+      ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${Number(s.id)}">续费</button>`
+      : `<button class="btn primary" data-action="resume" data-id="${Number(s.id)}">恢复</button>`}
+          <button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
+          ${s.status === "active" ? `<button class="btn ghost" data-action="cancel" data-id="${Number(s.id)}">停订</button>` : ""}
+          <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>`;
+}
+
+function reminderText(s) {
+  if (isBuyout(s)) return "买断，无提醒";
+  const days = String(s.reminder_days || "").split(/[,，\s]+/).filter(Boolean).map(Number);
+  const parts = days.map((d) => d === 0 ? "当天" : `提前 ${d} 天`);
+  return `${s.auto_renew ? "自动续费" : "手动续费"}${parts.length ? ` · ${parts.join("/")}` : ""}`;
+}
+
+function renderTable(list) {
+  const rows = list.map((s) => `<tr>
+      <td><div class="cell-name">${avatar(s)}<div style="min-width:0"><div class="cell-title">${esc(s.name)}</div><div class="cell-sub">${esc(s.category || "未分类")}</div></div></div></td>
+      <td>${daysBadge(s)}<div class="cell-sub">${isBuyout(s) ? `购买 ${esc(shortDate(s.start_date))}` : `到期 ${esc(shortDate(s.expiry_date))}`}</div></td>
+      <td><div>${esc(s.payment_method || "—")}</div><div class="cell-sub">${esc(reminderText(s))}</div></td>
+      <td class="num">${s.price ? `${esc(priceText(s.price, s.currency))}<div class="cell-sub">${isBuyout(s) ? "买断" : `/${esc(periodLabel(s))}`}</div>` : "免费"}</td>
+      <td class="num">${!isBuyout(s) && s.monthly_cost ? `${esc(priceText(s.monthly_cost, s.currency))}<div class="cell-sub">/月</div>` : "—"}</td>
+      <td><div class="cell-actions">${subActions(s)}</div></td>
+    </tr>`).join("");
+  return `<div class="table-wrap"><table class="subs-table">
+    <thead><tr><th>名称与分类</th><th>状态与日期</th><th>支付与提醒</th><th class="num">周期原价</th><th class="num">折算月均</th><th class="num">操作</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
 function renderList() {
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中、买断、已停订。
@@ -394,6 +432,12 @@ function renderList() {
     $("emptyHint").innerHTML = `<p>${esc(msg)}</p>${action}`;
   }
   $("searchClear").hidden = !$("searchInput").value;
+
+  $("list").classList.toggle("table-mode", viewMode === "table");
+  if (viewMode === "table") {
+    $("list").innerHTML = list.length ? renderTable(list) : "";
+    return;
+  }
 
   $("list").innerHTML = list.map((s) => {
     if (isBuyout(s)) {
@@ -485,15 +529,155 @@ document.addEventListener("visibilitychange", () => {
   if (today && localDateStr(new Date()) !== today) loadSubscriptions();
 });
 
-// 首页看概览，订阅页看列表。
+// 到期日历：只放订阅中的周期订阅，买断和已停订不进日历。
+let calCursor = null; // {year, month} month 0 起
+let calSelectedDay = "";
+function renderCalendar() {
+  const todayStr = today || localDateStr(new Date());
+  if (!calCursor) {
+    const [y, m] = todayStr.split("-").map(Number);
+    calCursor = { year: y, month: m - 1 };
+    calSelectedDay = todayStr;
+  }
+  const { year, month } = calCursor;
+  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const active = subscriptions.filter((s) => s.status === "active" && !isBuyout(s) && s.expiry_date);
+  const byDate = new Map();
+  for (const s of active) {
+    const arr = byDate.get(s.expiry_date) || [];
+    arr.push(s);
+    byDate.set(s.expiry_date, arr);
+  }
+  const monthItems = active
+    .filter((s) => s.expiry_date.startsWith(monthKey))
+    .sort((a, b) => a.expiry_date.localeCompare(b.expiry_date));
+  const totals = new Map();
+  for (const s of monthItems) {
+    const code = normalizeCurrency(s.currency);
+    totals.set(code, (totals.get(code) || 0) + (s.price || 0));
+  }
+  $("calTitle").textContent = `${year} 年 ${month + 1} 月`;
+  $("calSub").textContent = monthItems.length
+    ? `本月到期 ${monthItems.length} 项 · 待续合计 ${[...totals.entries()].map(([code, sum]) => priceText(sum, code)).join(" + ")}`
+    : "本月没有到期的周期订阅";
+
+  const first = new Date(year, month, 1);
+  const startOffset = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells = [];
+  for (let i = startOffset; i > 0; i -= 1) {
+    const d = new Date(year, month, 1 - i);
+    cells.push({ dateStr: localDateStr(d), day: d.getDate(), inMonth: false });
+  }
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    cells.push({ dateStr: `${monthKey}-${String(d).padStart(2, "0")}`, day: d, inMonth: true });
+  }
+  while (cells.length % 7) {
+    const d = new Date(year, month + 1, cells.length % 7 ? (cells.length - startOffset - daysInMonth + 1) : 1);
+    cells.push({ dateStr: localDateStr(d), day: d.getDate(), inMonth: false });
+  }
+  $("calGrid").innerHTML = cells.map((cell, i) => {
+    const items = byDate.get(cell.dateStr) || [];
+    const cls = [
+      "cal-cell",
+      cell.inMonth ? "" : "outside",
+      i % 7 >= 5 ? "weekend" : "",
+      cell.dateStr === todayStr ? "today" : "",
+      cell.dateStr === calSelectedDay ? "selected" : "",
+    ].filter(Boolean).join(" ");
+    const chips = items.slice(0, 2).map((s) => {
+      const tone = s.days_left < 0 ? "danger" : s.days_left <= 7 ? "warn" : "";
+      return `<span class="cal-chip ${tone}"><span class="cal-chip-name">${esc(s.name)}</span>${s.price ? `<span class="cal-chip-price">${esc(priceText(s.price, s.currency))}</span>` : ""}</span>`;
+    }).join("");
+    const more = items.length > 2 ? `<span class="cal-more">+${items.length - 2} 项</span>` : "";
+    return `<button type="button" class="${cls}" data-cal-day="${cell.dateStr}" aria-pressed="${cell.dateStr === calSelectedDay}">
+      <span class="cal-cell-head"><span class="cal-day-num">${cell.day}</span>${items.length ? `<span class="cal-count">${items.length}项</span>` : ""}</span>
+      ${chips}${more}
+    </button>`;
+  }).join("");
+
+  const dayItems = byDate.get(calSelectedDay) || [];
+  $("calDayDetail").innerHTML = `
+    <h3>${esc(shortDate(calSelectedDay))}</h3>
+    <p class="cal-detail-sub">${dayItems.length ? `${dayItems.length} 项到期` : "当日无到期订阅"}</p>
+    ${dayItems.length ? dayItems.map((s) => `
+      <div class="cal-day-item">
+        <div class="cal-day-top">
+          <div class="cal-day-name">${avatar(s)}<div style="min-width:0">
+            <div class="cal-month-name">${esc(s.name)}</div>
+            <div class="cal-month-sub">${s.auto_renew ? "自动续费" : "手动续费"} · ${esc(s.payment_method || s.category || "未分类")}</div>
+          </div></div>
+          <span class="cal-month-price">${s.price ? esc(priceText(s.price, s.currency)) : "免费"}</span>
+        </div>
+        <div class="cal-day-actions">
+          <button type="button" class="btn ${s.days_left <= 7 ? "primary" : "renew"}" data-cal-action="renew" data-id="${Number(s.id)}">续费</button>
+          <button type="button" class="btn ghost" data-cal-action="edit" data-id="${Number(s.id)}">编辑详情</button>
+        </div>
+      </div>`).join("")
+    : `<p class="cal-empty-note">点击日历上标有软件名称的日期，即可查看当日扣费详情并快速续费。</p>`}`;
+
+  $("calMonthList").innerHTML = `
+    <h3>本月到期清单</h3>
+    ${monthItems.length ? monthItems.map((s) => `
+      <button type="button" class="cal-month-row" data-cal-day="${esc(s.expiry_date)}">
+        <span style="min-width:0">
+          <span class="cal-month-name">${esc(s.name)}</span>
+          <span class="cal-month-sub" style="display:block">${Number(s.expiry_date.slice(5, 7))}月${Number(s.expiry_date.slice(8, 10))}日 · ${esc(CURRENCY_NAMES[normalizeCurrency(s.currency)] || s.currency)}</span>
+        </span>
+        <span class="cal-month-price">${s.price ? esc(priceText(s.price, s.currency)) : "免费"}</span>
+      </button>`).join("")
+    : `<p class="cal-empty-note">当前月份没有需要续费的项目。</p>`}`;
+}
+
+$("calendarView").addEventListener("click", async (e) => {
+  const actionBtn = e.target.closest("button[data-cal-action]");
+  if (actionBtn) {
+    const sub = subscriptions.find((s) => String(s.id) === actionBtn.dataset.id);
+    if (!sub || actionBtn.disabled) return;
+    if (actionBtn.dataset.calAction === "edit") { openEdit(sub); return; }
+    actionBtn.disabled = true;
+    try {
+      await renewSub(sub);
+    } catch (err) {
+      toast(err.message);
+      if (err.message.includes("刚在别处被改过")) await loadSubscriptions();
+    } finally {
+      actionBtn.disabled = false;
+    }
+    return;
+  }
+  const dayBtn = e.target.closest("[data-cal-day]");
+  if (dayBtn) {
+    calSelectedDay = dayBtn.dataset.calDay;
+    renderCalendar();
+  }
+});
+$("calPrevBtn").addEventListener("click", () => {
+  const d = new Date(calCursor.year, calCursor.month - 1, 1);
+  calCursor = { year: d.getFullYear(), month: d.getMonth() };
+  renderCalendar();
+});
+$("calNextBtn").addEventListener("click", () => {
+  const d = new Date(calCursor.year, calCursor.month + 1, 1);
+  calCursor = { year: d.getFullYear(), month: d.getMonth() };
+  renderCalendar();
+});
+$("calTodayBtn").addEventListener("click", () => {
+  calCursor = null;
+  renderCalendar();
+});
+
+// 首页看概览，订阅页看列表，日历页看到期分布。
 let currentPage = "home";
 function showPage(page, push = true) {
   if (page !== "settings") currentPage = page;
   $("homeView").hidden = page !== "home";
   $("subsView").hidden = page !== "subs";
+  $("calendarView").hidden = page !== "calendar";
+  if (page === "calendar") renderCalendar();
   syncPressed(document.querySelectorAll("[data-page]"), (b) => b.dataset.page === page);
   if (push) {
-    const hash = page === "subs" ? "#subs" : "";
+    const hash = page === "subs" ? "#subs" : page === "calendar" ? "#calendar" : "";
     if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
   }
   window.scrollTo(0, 0);
@@ -517,7 +701,7 @@ function showApp() {
   $("appSection").hidden = false;
   $("topActions").hidden = false;
   $("pageNav").hidden = false;
-  showPage(location.hash === "#subs" ? "subs" : "home", false);
+  showPage(location.hash === "#subs" ? "subs" : location.hash === "#calendar" ? "calendar" : "home", false);
 }
 
 function showAuth() {
@@ -664,6 +848,19 @@ $("sortNote").addEventListener("click", (e) => {
   categoryFilter = "";
   applyListChange();
 });
+function syncViewToggle() {
+  syncPressed(document.querySelectorAll("#viewToggle button"), (b) => b.dataset.viewMode === viewMode);
+}
+$("viewToggle").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-view-mode]");
+  if (!btn || btn.dataset.viewMode === viewMode) return;
+  viewMode = btn.dataset.viewMode;
+  try { localStorage.setItem("sm-view-mode", viewMode); } catch { /* 存不了就只管这次 */ }
+  syncViewToggle();
+  renderList();
+});
+syncViewToggle();
+
 $("filterTabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-filter]");
   if (!btn) return;
@@ -1170,11 +1367,11 @@ window.addEventListener("popstate", async () => {
     }
     $("settingsDialog").hidden = true;
     $("appSection").hidden = false;
-    showPage(location.hash === "#subs" ? "subs" : "home", false);
+    showPage(location.hash === "#subs" ? "subs" : location.hash === "#calendar" ? "calendar" : "home", false);
     return;
   }
   if ($("settingsDialog").hidden && !$("appSection").hidden) {
-    showPage(location.hash === "#subs" ? "subs" : "home", false);
+    showPage(location.hash === "#subs" ? "subs" : location.hash === "#calendar" ? "calendar" : "home", false);
   }
 });
 

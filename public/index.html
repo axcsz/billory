@@ -138,12 +138,41 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
         <button type="button" data-filter="buyout" aria-pressed="false">买断</button>
       </nav>
 
-      <p class="sort-note" id="sortNote">按到期日排，快到期的在前</p>
+      <div class="list-head">
+        <p class="sort-note" id="sortNote">按到期日排，快到期的在前</p>
+        <div class="view-toggle" id="viewToggle" role="group" aria-label="列表显示方式">
+          <button type="button" data-view-mode="table" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>表格</button>
+          <button type="button" data-view-mode="card" class="active" aria-pressed="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>卡片</button>
+        </div>
+      </div>
       <h2 class="visually-hidden">订阅列表</h2>
       <p class="loading" id="loadingHint" role="status">正在加载…</p>
       <p class="visually-hidden" id="searchStatus" role="status"></p>
       <div id="list" class="list" tabindex="-1"></div>
       <div class="empty" id="emptyHint" hidden></div>
+      </div>
+      <div id="calendarView" hidden>
+        <div class="calendar-wrap">
+          <section class="summary cal-card" aria-label="到期日历">
+            <div class="cal-head">
+              <div>
+                <h2 class="cal-title" id="calTitle">—</h2>
+                <p class="cal-sub" id="calSub"></p>
+              </div>
+              <div class="cal-nav">
+                <button type="button" class="btn ghost cal-nav-btn" id="calTodayBtn">回到本月</button>
+                <button type="button" class="btn ghost cal-nav-btn" id="calPrevBtn" aria-label="上个月">‹</button>
+                <button type="button" class="btn ghost cal-nav-btn" id="calNextBtn" aria-label="下个月">›</button>
+              </div>
+            </div>
+            <div class="cal-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+            <div class="cal-grid" id="calGrid"></div>
+          </section>
+          <aside class="cal-side">
+            <section class="summary cal-detail" id="calDayDetail" aria-label="当日到期"></section>
+            <section class="summary cal-detail" id="calMonthList" aria-label="本月到期清单"></section>
+          </aside>
+        </div>
       </div>
     </section>
 
@@ -243,6 +272,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
   <nav class="tab-bar" id="pageNav" hidden aria-label="页面">
     <button type="button" data-page="home" class="active" aria-pressed="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9h12v-9"/></svg><span>首页</span></button>
     <button type="button" data-page="subs" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8.5 6h11M8.5 12h11M8.5 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg><span>订阅</span></button>
+    <button type="button" data-page="calendar" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>日历</span></button>
     <button type="button" data-page="settings" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span>设置</span></button>
   </nav>
 

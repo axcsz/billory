@@ -966,7 +966,41 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 @media (min-width: 900px) {
   .calendar-wrap { grid-template-columns:minmax(0, 1.85fr) minmax(0, 1fr); align-items:start; }
 }
-.cal-card { overflow:hidden; }
+.cal-card { overflow:hidden; padding:0; margin-bottom:0; }
+.cal-side { display:grid; gap:16px; align-content:start; }
+.cal-side .summary { margin-bottom:0; }
+.cal-nav-btn { min-height:34px; padding:6px 12px; font-size:12.5px; }
+.cal-cell-head { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+.cal-count { font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.cal-chip { display:flex; justify-content:space-between; gap:6px; }
+.cal-chip .cal-chip-name { overflow:hidden; text-overflow:ellipsis; }
+.cal-chip .cal-chip-price { flex-shrink:0; opacity:.8; font-variant-numeric:tabular-nums; }
+.cal-more { font-size:10px; color:var(--muted); padding:0 5px; }
+@media (max-width: 639px) {
+  .cal-cell { min-height:64px; padding:5px; }
+  .cal-chip .cal-chip-price { display:none; }
+  .cal-head { padding:14px 16px; }
+}
+.cal-detail .cal-empty-note { font-size:12.5px; color:var(--muted); line-height:1.6; margin:0; padding:8px 0 4px; }
+.cal-detail-sub { font-size:12px; color:var(--muted); margin:0 0 4px; }
+.cal-day-item { padding:12px 0; border-bottom:1px solid var(--border-subtle); }
+.cal-day-item:last-child { border-bottom:none; padding-bottom:2px; }
+.cal-day-top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.cal-day-name { display:flex; align-items:center; gap:10px; min-width:0; }
+.cal-day-name .avatar { width:34px; height:34px; border-radius:9px; font-size:13px; }
+.cal-day-actions { display:flex; gap:6px; margin-top:10px; }
+.cal-day-actions .btn { min-height:32px; padding:4px 12px; font-size:12.5px; border-radius:8px; }
+.cal-month-row {
+  appearance:none; width:100%; border:none; background:transparent; color:var(--text);
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:10px 0; border-bottom:1px solid var(--border-subtle);
+  font:inherit; text-align:left; cursor:pointer;
+}
+.cal-month-row:last-child { border-bottom:none; padding-bottom:2px; }
+.cal-month-row:hover .cal-month-name { color:var(--accent-text); }
+.cal-month-name { font-size:14px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cal-month-sub { font-size:12px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
+.cal-month-price { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .cal-head {
   display:flex;
   justify-content:space-between;
@@ -1102,7 +1136,41 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
   border-radius:999px;
   background:var(--primary);
 }
-.sort-note { margin:0 0 14px; font-size:12px; color:var(--muted); }
+.list-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.sort-note { margin:0; font-size:12px; color:var(--muted); }
+.view-toggle {
+  display:inline-flex; flex-shrink:0; gap:2px; padding:3px;
+  border:1px solid var(--border); border-radius:999px; background:var(--card-subtle);
+}
+.view-toggle button {
+  appearance:none; border:none; background:transparent; color:var(--muted);
+  display:inline-flex; align-items:center; gap:6px;
+  min-height:34px; padding:6px 14px; border-radius:999px;
+  font:inherit; font-size:13px; font-weight:500; cursor:pointer;
+}
+.view-toggle button.active { background:var(--card); color:var(--text); font-weight:600; box-shadow:var(--shadow-card); }
+
+/* 表格视图：窄屏横向滚动，不挤压列 */
+.table-wrap {
+  overflow-x:auto; background:var(--card); border:1px solid var(--border);
+  border-radius:var(--radius); box-shadow:var(--shadow-card);
+}
+.subs-table { width:100%; min-width:780px; border-collapse:collapse; font-size:13.5px; }
+.subs-table th {
+  text-align:left; font-weight:500; font-size:12px; color:var(--muted);
+  padding:12px; border-bottom:1px solid var(--border); background:var(--card-subtle); white-space:nowrap;
+}
+.subs-table th.num, .subs-table td.num { text-align:right; }
+.subs-table td { padding:12px; border-bottom:1px solid var(--border-subtle); vertical-align:middle; }
+.subs-table tbody tr:last-child td { border-bottom:none; }
+.subs-table tbody tr:hover { background:var(--card-hover); }
+.subs-table .cell-name { display:flex; align-items:center; gap:10px; min-width:0; }
+.subs-table .cell-name .avatar { width:34px; height:34px; border-radius:9px; font-size:13px; }
+.subs-table .cell-title { font-weight:600; color:var(--text); white-space:nowrap; }
+.subs-table .cell-sub { font-size:12px; color:var(--muted); margin-top:2px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.subs-table .cell-actions { display:flex; gap:6px; justify-content:flex-end; flex-wrap:nowrap; }
+.subs-table .cell-actions .btn { min-height:32px; padding:4px 10px; font-size:12.5px; border-radius:8px; white-space:nowrap; }
+.list.table-mode { display:block; }
 .sort-clear { appearance:none; border:none; background:transparent; padding:2px 4px; color:var(--accent-text); font:inherit; font-weight:600; cursor:pointer; }
 
 /* ===== Subscription Cards & Compact List ===== */
