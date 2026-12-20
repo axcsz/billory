@@ -901,6 +901,13 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 
 /* Ranked Horizontal Category Bars */
 .cat-list { display:flex; flex-direction:column; gap:12px; }
+.cat-list.expanded { max-height:340px; overflow-y:auto; padding-right:4px; }
+.cat-collapse {
+  appearance:none; border:none; background:transparent; color:var(--accent-text);
+  font:inherit; font-size:12.5px; font-weight:600; text-align:left;
+  padding:6px; margin:0 -6px; border-radius:8px; cursor:pointer;
+}
+.cat-collapse:hover { background:var(--card-hover); }
 .cat-row-btn {
   appearance:none;
   width:100%;

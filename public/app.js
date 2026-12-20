@@ -11,6 +11,7 @@ let today = "";
 let filter = "all";
 let categoryFilter = "";
 let viewMode = "card";
+let catExpanded = false;
 try {
   if (localStorage.getItem("sm-view-mode") === "table") viewMode = "table";
 } catch { /* 隐私模式读不到就用卡片 */ }
@@ -297,7 +298,9 @@ function renderStats() {
     catMap.set(key, (catMap.get(key) || 0) + s.monthly_cost);
   }
   const allCats = [...catMap.entries()].sort((x, y) => y[1] - x[1]);
-  const cats = allCats.slice(0, 8);
+  // 分类多了先看前 5 个，其余合并成「其他」，点开在卡内滚动看全部，卡不越撑越高。
+  const cats = catExpanded ? allCats : allCats.slice(0, 5);
+  const restCats = catExpanded ? [] : allCats.slice(5);
   // 图表跟随所选币种。
   const showTrend = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
   $("categoryWrap").hidden = !showTrend;
@@ -306,11 +309,11 @@ function renderStats() {
   $("categoryWrap").classList.toggle("single", cats.length < 1 || !showTrend);
   const selectedLabel = CURRENCY_NAMES[selectedCurrency] || selectedCurrency;
   $("trendSub").textContent = `近 6 个月每月支出（${selectedLabel}）`;
-  $("categorySub").textContent = allCats.length > 8
-    ? `各分类每月支出（${selectedLabel}，前 8 个）`
+  $("categorySub").textContent = allCats.length > 5 && !catExpanded
+    ? `各分类每月支出（${selectedLabel}，共 ${allCats.length} 个）`
     : `各分类每月支出（${selectedLabel}）`;
   // 数据未变时不重建图表。
-  const signature = JSON.stringify([selectedCurrency, shownMonthly, cats,
+  const signature = JSON.stringify([selectedCurrency, shownMonthly, cats, catExpanded, allCats.length,
     active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
   if (showTrend && signature !== chartSignature) {
     chartSignature = signature;
@@ -346,11 +349,19 @@ function renderStats() {
     const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
     const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
     const topCatVal = Math.max(...cats.map(([, val]) => val), 1);
-    $("categoryBars").innerHTML = `<div class="cat-list">${cats.map(([name, val], i) => {
+    const catRow = (name, val, color, attrs) => {
       const pct = total > 0 ? Math.round((val / total) * 100) : 0;
       const wPct = Math.max(5, Math.round((val / topCatVal) * 100));
-      return `<button type="button" class="cat-row-btn" data-cat-jump="${esc(name)}"><div class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted" style="font-size:11px;font-weight:400">/月</span></span></div><div class="cat-track"><div class="cat-fill" style="width:${wPct}%;background:${CAT_COLORS[i % CAT_COLORS.length]}"></div></div></button>`;
-    }).join("")}</div>`;
+      return `<button type="button" class="cat-row-btn" ${attrs}><div class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted" style="font-size:11px;font-weight:400">/月</span></span></div><div class="cat-track"><div class="cat-fill" style="width:${wPct}%;background:${color}"></div></div></button>`;
+    };
+    const otherVal = restCats.reduce((sum, [, val]) => sum + val, 0);
+    $("categoryBars").innerHTML = `<div class="cat-list${catExpanded ? " expanded" : ""}">${cats.map(([name, val], i) =>
+      catRow(name, val, CAT_COLORS[i % CAT_COLORS.length], `data-cat-jump="${esc(name)}"`)
+    ).join("")}${restCats.length
+      ? catRow(`其他 ${restCats.length} 个分类 · 展开`, otherVal, "var(--muted)", "data-cat-expand")
+      : catExpanded && allCats.length > 5
+        ? `<button type="button" class="cat-collapse" data-cat-expand>收起，只看前 5 个</button>`
+        : ""}</div>`;
   }
 
 }
@@ -1664,6 +1675,11 @@ $("currencySummary").addEventListener("click", (e) => {
   const catWrap = $("categoryBars");
   if (catWrap) {
     catWrap.addEventListener("click", (e) => {
+      if (e.target.closest("[data-cat-expand]")) {
+        catExpanded = !catExpanded;
+        renderStats();
+        return;
+      }
       const row = e.target.closest("[data-cat-jump]");
       if (!row) return;
       $("searchInput").value = "";
