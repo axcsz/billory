@@ -993,6 +993,7 @@ test("属性·首页近期到期续费不依赖列表筛选、分类精确筛选
   assert.ok(html.includes('data-page="calendar"') && html.includes('id="calendarView"'), "导航有日历页");
   assert.ok(app.includes("renderCalendar") && app.includes("#calendar"), "日历渲染并支持地址直达");
   assert.ok(app.includes("其他 ${restCats.length} 个分类") && app.includes("data-cat-expand"), "分类多了前 5 个加其他合并行，可展开");
+  assert.ok(html.includes('id="statBuyout"') && html.includes('data-stat-filter="buyout"'), "概览统计有买断格，点跳买断筛选");
 });
 
 test("属性·样式文件括号配平", async () => {

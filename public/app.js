@@ -183,6 +183,7 @@ function renderStats() {
   const expiredCount = active.filter((s) => s.days_left < 0).length;
   $("statSoon").textContent = soonCount;
   $("statExpired").textContent = expiredCount;
+  $("statBuyout").textContent = subscriptions.filter(isBuyout).length;
   // 有过期订阅时，概览卡上方先出红色横幅，点整条去已过期筛选。
   const bannerEl = $("attentionBanner");
   if (bannerEl) {
