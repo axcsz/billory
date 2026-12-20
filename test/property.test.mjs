@@ -920,13 +920,15 @@ test("属性·iPhone 日期框文字上下居中", async () => {
   assert.ok(css.includes("line-height:46px"), "日期文字行高撑满 48 框高");
 });
 
-test("属性·A 设置式骨架: 灰底分组卡与底部标签栏", async () => {
+test("属性·新版骨架: 手机底栏、电脑侧边栏与右侧抽屉", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  assert.ok(css.includes("--bg:#f2f2f7"), "清爽现代底色为 iOS 系统灰");
-  assert.ok(css.includes(".tab-bar"), "底部标签栏样式");
-  assert.ok(html.includes('class="tab-bar" id="pageNav"'), "页签在底部标签栏");
+  assert.ok(css.includes("--bg:#f2f2f7"), "翡翠绿底色保留");
+  assert.ok(css.includes(".tab-bar"), "手机底部标签栏样式");
+  assert.ok(html.includes('class="tab-bar" id="pageNav"'), "同一套导航 DOM");
+  assert.ok(css.includes("width:244px"), "电脑端导航变 244px 左侧栏");
+  assert.ok(css.includes("dialog#editDialog"), "电脑端编辑变右侧抽屉");
   assert.ok(!html.includes("page-nav"), "顶栏页签已移除");
 });
 
@@ -943,7 +945,7 @@ test("属性·时长选择最长 1 年、各币种汇总有才显示", async () 
   assert.ok(cycle.includes('value="12"'), "有 1 年选项");
   assert.ok(!/value="(24|36|48|60)"/.test(cycle), "没有超过 1 年的选项");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.ok(app.includes("summaryEl.hidden = allCurrencies.length < 2"), "单币种不重复显示汇总");
+  assert.ok(app.includes("pickerEl.hidden = allCurrencies.length < 2"), "单币种不显示币种下拉");
 });
 
 test("属性·电脑端内容收窄不拉满屏", async () => {
@@ -953,12 +955,13 @@ test("属性·电脑端内容收窄不拉满屏", async () => {
   assert.ok(!css.includes("max-width: 1160px") && !css.includes("max-width: 1220px"), "不再拉到 1160/1220");
 });
 
-test("属性·币种只靠汇总行切换没有下拉", async () => {
+test("属性·币种下拉切换且标签不重复币种名", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.ok(!html.includes("currencySelect") && !app.includes("currencySelect"));
-  assert.ok(app.includes('closest("[data-currency]")'), "点汇总行切换");
+  assert.ok(html.includes('id="currencyMenuBtn"') && html.includes('id="currencyMenu"'), "有币种下拉");
+  assert.ok(app.includes('closest("[data-currency]")'), "点下拉选项切换");
+  assert.ok(app.includes('allCurrencies.length >= 2\n    ? "每月支出"'), "多币种时标签不重复币种名");
 });
 
 test("属性·全站统一可商用字体 Inter+Noto Sans SC", async () => {
@@ -971,11 +974,15 @@ test("属性·全站统一可商用字体 Inter+Noto Sans SC", async () => {
   assert.ok(existsSync(new URL("../public/fonts/LICENSE-NotoSansSC.txt", import.meta.url)));
 });
 
-test("属性·币种汇总手机两列平板电脑三列", async () => {
+test("属性·首页近期到期续费不依赖列表筛选、分类精确筛选", async () => {
   const { readFileSync } = await import("node:fs");
-  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes(".currency-summary { margin-top:8px; display:grid; grid-template-columns:repeat(2, 1fr);"));
-  assert.ok(css.includes(".currency-summary[data-count=\"2\"]"));
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes('id="upcomingCard"') && html.includes('id="cadenceWrap"'), "首页有近期到期与扣费节奏");
+  assert.ok(app.includes("async function renewSub(sub)"), "续费逻辑共用一份");
+  assert.ok(!app.includes("listBtn.click()"), "首页续费不借道可能被筛选掉的列表按钮");
+  assert.ok(app.includes('(s.category || "未分类") !== categoryFilter'), "分类按精确值筛，未分类对应空分类");
+  assert.ok(app.includes("categoryFilter = row.dataset.catJump"), "点分类条走分类筛选不塞搜索框");
 });
 
 test("属性·样式文件括号配平", async () => {

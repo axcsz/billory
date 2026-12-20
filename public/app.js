@@ -9,6 +9,7 @@ let subscriptions = [];
 let selectedCurrency = "";
 let today = "";
 let filter = "all";
+let categoryFilter = "";
 let initialized = true;
 
 function setBusy(btn, busy, busyText) {
@@ -200,22 +201,88 @@ function renderStats() {
   const allCurrencies = CURRENCY_ORDER.filter((code) => byCurrency.get(code)?.monthly > 0);
   if (!allCurrencies.includes(selectedCurrency)) selectedCurrency = primary;
   const shownMonthly = byCurrency.get(selectedCurrency)?.monthly || 0;
-  $("statLabel").textContent = `每月支出（${CURRENCY_NAMES[selectedCurrency] || selectedCurrency}）`;
-  $("statMonthly").textContent = priceText(shownMonthly, selectedCurrency);
+  // 多币种时币种名已在下拉按钮上，标签不再重复一遍。
+  $("statLabel").textContent = allCurrencies.length >= 2
+    ? "每月支出"
+    : `每月支出（${CURRENCY_NAMES[selectedCurrency] || selectedCurrency}）`;
+  const _fmtHero = priceText(shownMonthly, selectedCurrency);
+  const _mHero = _fmtHero.match(/^([^\d]+)([\d,]+)(\.[\d]+)?$/);
+  if (_mHero) {
+    $("statMonthly").innerHTML = `<span class="hero-sym">${esc(_mHero[1])}</span><span class="hero-int">${esc(_mHero[2])}</span>${_mHero[3] ? `<span class="hero-frac">${esc(_mHero[3])}</span>` : ""}`;
+  } else {
+    $("statMonthly").textContent = _fmtHero;
+  }
   const zeroEl = $("zeroNote");
   const hasAny = subscriptions.length > 0;
   zeroEl.hidden = !(hasAny && active.length === 0);
   if (!zeroEl.hidden) zeroEl.textContent = "现在没有计入每月支出的订阅（买断不计入，停订的不提醒）。点右上「+ 添加」加一条。";
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
-  // 多币种时逐行汇总，点击切换查看币种。
+  // 多币种时启用可扩展下拉菜单切换（避免币种增加时撑乱布局）。
+  const pickerEl = $("currencyPicker");
+  const menuEl = $("currencyMenu");
   const summaryEl = $("currencySummary");
-  summaryEl.hidden = allCurrencies.length < 2;
-  summaryEl.dataset.count = allCurrencies.length;
-  if (!summaryEl.hidden) {
-    summaryEl.innerHTML = allCurrencies.map((code) => {
-      const monthly = byCurrency.get(code).monthly;
-      return `<button type="button" class="currency-row${code === selectedCurrency ? " active" : ""}" data-currency="${code}" aria-pressed="${code === selectedCurrency}"><span class="currency-code">${code}</span><span class="currency-amounts"><strong>${esc(priceText(monthly, code))}/月</strong><span class="muted">${esc(priceText(Math.round(monthly * 12), code))}/年</span></span></button>`;
-    }).join("");
+  if (pickerEl && menuEl) {
+    pickerEl.hidden = allCurrencies.length < 2;
+    $("currencyTriggerCode").textContent = selectedCurrency;
+    $("currencyTriggerName").textContent = CURRENCY_NAMES[selectedCurrency] || selectedCurrency;
+    menuEl.innerHTML = allCurrencies.map((code) => {
+      const entry = byCurrency.get(code);
+      const isActive = code === selectedCurrency;
+      return `<button type="button" role="option" aria-selected="${isActive}" class="currency-option${isActive ? " active" : ""}" data-currency="${code}"><span class="currency-option-meta"><span class="currency-option-code">${esc(CURRENCY_NAMES[code] || code)} · ${code}</span><span class="currency-option-count">${entry.count} 项订阅</span></span><span class="currency-option-amt">${esc(priceText(entry.monthly, code))}/月</span></button>`;
+    }).join("") + `<div class="currency-menu-note">各币种独立统计，不做汇率换算</div>`;
+    summaryEl.hidden = true;
+    summaryEl.dataset.count = allCurrencies.length;
+  } else {
+    summaryEl.hidden = allCurrencies.length < 2;
+    summaryEl.dataset.count = allCurrencies.length;
+  }
+  // 自动续费占比条
+  const autoWrap = $("autoTrackWrap");
+  if (autoWrap) {
+    let autoM = 0, manualM = 0;
+    for (const s of active) {
+      if (normalizeCurrency(s.currency) !== selectedCurrency || !s.monthly_cost) continue;
+      if (s.auto_renew) autoM += s.monthly_cost; else manualM += s.monthly_cost;
+    }
+    const totM = autoM + manualM;
+    const pctAuto = totM > 0 ? Math.round((autoM / totM) * 100) : 0;
+    autoWrap.hidden = totM <= 0;
+    if (!autoWrap.hidden) {
+      autoWrap.innerHTML = `<div class="auto-track"><span style="width:${pctAuto}%"></span></div><div class="auto-track-meta"><span>自动续费 <strong>${esc(priceText(autoM, selectedCurrency))}</strong>/月（${pctAuto}%）</span><span>手动 <strong>${esc(priceText(manualM, selectedCurrency))}</strong>/月</span></div>`;
+    }
+  }
+  // 未来 12 个月扣费节奏条
+  const cadenceWrap = $("cadenceWrap");
+  if (cadenceWrap) {
+    const nowC = new Date();
+    const bars12 = [];
+    for (let i = 0; i < 12; i++) {
+      const dd = new Date(nowC.getFullYear(), nowC.getMonth() + i, 1);
+      bars12.push({ m: dd.getMonth() + 1, label: `${dd.getFullYear()}年${dd.getMonth() + 1}月`, total: 0, count: 0 });
+    }
+    for (const s of active) {
+      if (normalizeCurrency(s.currency) !== selectedCurrency || !s.expiry_date || !s.price) continue;
+      const [ey, em] = s.expiry_date.split("-").map(Number);
+      const step = Math.max(1, s.cycle_months || 1);
+      const startIdx = (ey - nowC.getFullYear()) * 12 + (em - 1 - nowC.getMonth());
+      for (let k = startIdx; k < 12; k += step) {
+        if (k >= 0 && k < 12) { bars12[k].total += s.price; bars12[k].count += 1; }
+      }
+    }
+    const max12 = Math.max(...bars12.map((b) => b.total), 1);
+    const has12 = bars12.some((b) => b.total > 0);
+    cadenceWrap.hidden = !has12;
+    if (has12) {
+      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span><span>悬停查看各月预计账单</span></div><div class="cadence-strip">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
+    }
+  }
+  // 近期到期预览（首页）
+  const upCard = $("upcomingCard");
+  const upList = $("upcomingList");
+  if (upCard && upList) {
+    const soonest = [...active].sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999)).slice(0, 5);
+    upCard.hidden = soonest.length === 0;
+    upList.innerHTML = soonest.map((s) => `<div class="upcoming-row"><div class="upcoming-left">${avatar(s)}<div style="min-width:0"><div class="upcoming-title">${esc(s.name)}</div><div class="upcoming-sub">${esc(shortDate(s.expiry_date))} · ${daysBadge(s)}${s.payment_method ? " · " + esc(s.payment_method) : ""}</div></div></div><div class="upcoming-right"><div class="upcoming-price">${s.price ? esc(priceText(s.price, s.currency)) + `<span class="muted" style="font-size:11px;font-weight:400">/${esc(periodLabel(s))}</span>` : "免费"}</div><button type="button" class="btn ${s.days_left <= 7 ? "primary" : "renew"}" data-action="renew" data-id="${Number(s.id)}" style="min-height:32px;padding:0 12px;font-size:12.5px">续费</button></div></div>`).join("");
   }
 
   const catMap = new Map();
@@ -244,7 +311,8 @@ function renderStats() {
     chartSignature = signature;
     // 纯 SVG 图表，只算所选币种。
     const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--chart-${i})`);
-    const W = 520, H = 176, padL = 46, padT = 10, plotH = 128, plotW = W - padL - 16;
+    const isWideSym = selectedCurrency === "JPY" || selectedCurrency === "HKD" || selectedCurrency === "TWD";
+    const W = 540, H = 188, padL = isWideSym ? 68 : 54, padT = 18, plotH = 132, plotW = W - padL - 18;
     const grid = (max) => [0, 1, 2, 3].map((i) => {
       const y = padT + plotH - (plotH / 3) * i;
       return `<line x1="${padL}" y1="${y}" x2="${W - 8}" y2="${y}" class="chart-grid"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end" class="chart-axis">${max < 10 ? +((max / 3) * i).toFixed(1) : Math.round((max / 3) * i)}</text>`;
@@ -272,13 +340,12 @@ function renderStats() {
     const total = allCats.reduce((sum, [, val]) => sum + val, 0);
     const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
     const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
-    const bars = cats.map(([name, val], i) => {
-      const bh = Math.max(3, (val / bMax) * plotH);
-      const x = padL + slot * i + (slot - barW) / 2, y = padT + plotH - bh;
-      const shortName = [...name].length > 5 ? [...name].slice(0, 5).join("") + "…" : name;
-      return `<g class="bar-group"><rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="7" fill="${CAT_COLORS[i]}"><title>${esc(name)} ${esc(priceText(val, selectedCurrency))}/月 · 一年约 ${esc(priceText(Math.round(val * 12), selectedCurrency))} · 占 ${Math.round((val / total) * 100)}%</title></rect><text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" class="chart-value">${esc(priceText(val, selectedCurrency))}</text><text x="${x + barW / 2}" y="${H - 8}" text-anchor="middle" class="chart-axis">${esc(shortName)}</text></g>`;
-    }).join("");
-    $("categoryBars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="各分类月均支出，最高是${esc(cats[0][0])} ${esc(priceText(cats[0][1], selectedCurrency))}">${grid(bMax)}${bars}</svg>`;
+    const topCatVal = Math.max(...cats.map(([, val]) => val), 1);
+    $("categoryBars").innerHTML = `<div class="cat-list">${cats.map(([name, val], i) => {
+      const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+      const wPct = Math.max(5, Math.round((val / topCatVal) * 100));
+      return `<button type="button" class="cat-row-btn" data-cat-jump="${esc(name)}"><div class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted" style="font-size:11px;font-weight:400">/月</span></span></div><div class="cat-track"><div class="cat-fill" style="width:${wPct}%;background:${CAT_COLORS[i % CAT_COLORS.length]}"></div></div></button>`;
+    }).join("")}</div>`;
   }
 
 }
@@ -286,15 +353,20 @@ function renderList() {
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中、买断、已停订。
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
-  $("sortNote").textContent = subscriptions.some(isBuyout)
+  const sortBase = subscriptions.some(isBuyout)
     ? "按到期日排，快到期的在前，买断在后"
     : "按到期日排，快到期的在前";
+  $("sortNote").innerHTML = categoryFilter
+    ? `${esc(sortBase)} · 只看分类「${esc(categoryFilter)}」 <button type="button" class="sort-clear" data-clear-category>清除</button>`
+    : esc(sortBase);
   let list = [...subscriptions]
     .sort((a, b) => group(a) - group(b)
       || (group(a) === 1 ? b.start_date.localeCompare(a.start_date) : (a.days_left ?? 0) - (b.days_left ?? 0)))
     .filter((s) => {
     if (keyword && ![s.name, s.category, s.notes, s.payment_method]
       .some((v) => (v || "").toLowerCase().includes(keyword))) return false;
+    // 分类跳转按分类精确筛，未分类对应空分类，不走搜索框的包含匹配。
+    if (categoryFilter && (s.category || "未分类") !== categoryFilter) return false;
     if (filter === "soon") return !isBuyout(s) && s.status === "active" && s.days_left >= 0 && s.days_left <= 30;
     if (filter === "expired") return !isBuyout(s) && s.status === "active" && s.days_left < 0;
     if (filter === "cancelled") return s.status === "cancelled";
@@ -309,7 +381,9 @@ function renderList() {
       ? "还没有订阅，点「添加订阅」加第一个。"
       : keyword
         ? `没找到包含「${$("searchInput").value.trim()}」的订阅。`
-        : { soon: "未来 30 天没有要到期的。", expired: "没有已过期的订阅。", cancelled: "没有已停订的订阅。", buyout: "还没有买断的软件。" }[filter]
+        : categoryFilter
+          ? `分类「${categoryFilter}」下没有符合当前筛选的订阅。`
+          : { soon: "未来 30 天没有要到期的。", expired: "没有已过期的订阅。", cancelled: "没有已停订的订阅。", buyout: "还没有买断的软件。" }[filter]
           || "这里没有订阅。";
     const action = !subscriptions.length
       ? `<button class="btn primary" type="button" data-empty-action="add">添加订阅</button>`
@@ -475,6 +549,7 @@ async function init() {
   const params = new URLSearchParams(location.search);
   if (["soon", "expired", "cancelled", "buyout"].includes(params.get("filter"))) setFilter(params.get("filter"));
   if (params.get("q")) $("searchInput").value = params.get("q");
+  if (params.get("category")) categoryFilter = params.get("category");
   // 复用页面打开时并行发出的列表请求。
   const boot = window.__bootSubs ? await window.__bootSubs : null;
   if (boot && boot.status === 200 && boot.data.ok) {
@@ -541,6 +616,7 @@ function syncUrl() {
   if (filter !== "all") params.set("filter", filter);
   const q = $("searchInput").value.trim();
   if (q) params.set("q", q);
+  if (categoryFilter) params.set("category", categoryFilter);
   const qs = params.toString();
   history.replaceState(null, "", (qs ? `?${qs}` : location.pathname) + location.hash);
 }
@@ -567,14 +643,21 @@ document.querySelectorAll("[data-stat-filter]").forEach((b) => {
 let searchTimer = null;
 $("searchInput").addEventListener("input", (e) => {
   if (e.isComposing) return; // 拼音组词中不搜，选完词再搜
+  categoryFilter = ""; // 手动搜索接管筛选，不再叠加分类
   clearTimeout(searchTimer);
   searchTimer = setTimeout(applyListChange, 120);
 });
 $("searchInput").addEventListener("compositionend", applyListChange);
 $("searchClear").addEventListener("click", () => {
   $("searchInput").value = "";
+  categoryFilter = "";
   applyListChange();
   $("searchInput").focus();
+});
+$("sortNote").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-clear-category]")) return;
+  categoryFilter = "";
+  applyListChange();
 });
 $("filterTabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-filter]");
@@ -588,7 +671,7 @@ $("emptyHint").addEventListener("click", (e) => {
   if (btn.dataset.emptyAction === "retry") loadSubscriptions();
   else if (btn.dataset.emptyAction === "add") openEdit();
   else if (btn.dataset.emptyAction === "clear-search") $("searchClear").click();
-  else { setFilter("all"); applyListChange(); }
+  else { setFilter("all"); categoryFilter = ""; applyListChange(); }
 });
 
 // 添加 / 编辑
@@ -885,6 +968,26 @@ function restoreActionFocus(id, action) {
   document.querySelector(`#list button[data-id="${Number(id)}"][data-action="${action}"]`)?.focus();
 }
 
+// 续费：列表卡片和首页近期到期共用，不依赖列表当前筛选结果。
+async function renewSub(sub) {
+  const next = renewExpiry(sub, today);
+  if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${periodLabel(sub)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return false;
+  const data = await api(`/api/subscriptions/${sub.id}/renew`, {
+    method: "POST",
+    body: JSON.stringify({ expected_updated_at: sub.updated_at }),
+  });
+  const renewed = data.subscription;
+  toast(`${sub.name} 已续费，到期日延到 ${shortDate(renewed.expiry_date)}`, async () => {
+    try {
+      const back = await api(`/api/subscriptions/${sub.id}`, { method: "PUT", body: JSON.stringify({
+        start_date: sub.start_date, expiry_date: sub.expiry_date, anchor_day: sub.anchor_day, expected_updated_at: renewed.updated_at }) });
+      upsertLocal(back.subscription); toast("已撤销续费");
+    } catch (err) { toast(err.message); }
+  });
+  upsertLocal(renewed);
+  return true;
+}
+
 $("list").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn || btn.disabled) return;
@@ -895,22 +998,7 @@ $("list").addEventListener("click", async (e) => {
     if (btn.dataset.action === "edit") {
       openEdit(sub);
     } else if (btn.dataset.action === "renew") {
-      const next = renewExpiry(sub, today);
-      if (!(await askConfirm(`续费「${sub.name}」？${sub.price ? `价格 ${priceText(sub.price, sub.currency)}/${periodLabel(sub)}，` : ""}到期日将延到 ${shortDate(next)}。`, "续费"))) return;
-      const data = await api(`/api/subscriptions/${sub.id}/renew`, {
-        method: "POST",
-        body: JSON.stringify({ expected_updated_at: sub.updated_at }),
-      });
-      const renewed = data.subscription;
-      toast(`${sub.name} 已续费，到期日延到 ${shortDate(renewed.expiry_date)}`, async () => {
-        try {
-          const back = await api(`/api/subscriptions/${sub.id}`, { method: "PUT", body: JSON.stringify({
-            start_date: sub.start_date, expiry_date: sub.expiry_date, anchor_day: sub.anchor_day, expected_updated_at: renewed.updated_at }) });
-          upsertLocal(back.subscription); toast("已撤销续费");
-        } catch (err) { toast(err.message); }
-      });
-      upsertLocal(renewed);
-      restoreActionFocus(sub.id, "renew");
+      if (await renewSub(sub)) restoreActionFocus(sub.id, "renew");
     } else if (btn.dataset.action === "cancel" || btn.dataset.action === "resume") {
       const data = await api(`/api/subscriptions/${sub.id}`, {
         method: "PUT",
@@ -1315,3 +1403,72 @@ $("currencySummary").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-currency]");
   if (btn) { selectedCurrency = btn.dataset.currency; renderStats(); }
 });
+
+
+// === Redesign UI Interactions (Dropdown, Upcoming, Category Jump) ===
+(() => {
+  const btn = $("currencyMenuBtn");
+  const menu = $("currencyMenu");
+  if (btn && menu) {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = menu.hidden;
+      menu.hidden = !willOpen;
+      btn.setAttribute("aria-expanded", String(willOpen));
+    });
+    menu.addEventListener("click", (e) => {
+      const opt = e.target.closest("[data-currency]");
+      if (!opt) return;
+      selectedCurrency = opt.dataset.currency;
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      renderStats();
+    });
+    document.addEventListener("click", (e) => {
+      if (!menu.hidden && !e.target.closest("#currencyPicker")) {
+        menu.hidden = true;
+        btn.setAttribute("aria-expanded", "false");
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !menu.hidden) {
+        menu.hidden = true;
+        btn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+  const upAll = $("upcomingAllBtn");
+  if (upAll) upAll.addEventListener("click", () => showPage("subs"));
+  const upList = $("upcomingList");
+  if (upList) {
+    upList.addEventListener("click", async (e) => {
+      const actionBtn = e.target.closest("[data-action='renew']");
+      if (!actionBtn || actionBtn.disabled) return;
+      const sub = subscriptions.find((s) => String(s.id) === actionBtn.dataset.id);
+      if (!sub) return;
+      actionBtn.disabled = true;
+      try {
+        if (await renewSub(sub)) {
+          document.querySelector(`#upcomingList [data-action="renew"][data-id="${Number(sub.id)}"]`)?.focus();
+        }
+      } catch (err) {
+        toast(err.message);
+        if (err.message.includes("刚在别处被改过")) await loadSubscriptions();
+      } finally {
+        actionBtn.disabled = false;
+      }
+    });
+  }
+  const catWrap = $("categoryBars");
+  if (catWrap) {
+    catWrap.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-cat-jump]");
+      if (!row) return;
+      $("searchInput").value = "";
+      categoryFilter = row.dataset.catJump;
+      setFilter("all");
+      showPage("subs");
+      applyListChange();
+    });
+  }
+})();

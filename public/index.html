@@ -61,10 +61,25 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <div id="homeView">
       <section class="summary" id="summaryCard" aria-label="订阅概览" aria-busy="true">
         <div class="summary-main">
-          <div class="summary-hero">
-            <span class="summary-head"><span class="stat-label" id="statLabel">每月支出</span><button class="home-add" id="homeAddBtn" type="button">+ 添加</button></span>
+          <div class="summary-hero summary-hero-grain">
+            <span class="summary-head">
+              <span class="stat-label-group">
+                <span class="stat-label" id="statLabel">每月支出</span>
+                <span class="currency-picker" id="currencyPicker" hidden>
+                  <button type="button" class="currency-trigger" id="currencyMenuBtn" aria-haspopup="listbox" aria-expanded="false">
+                    <span class="code" id="currencyTriggerCode">CNY</span>
+                    <span id="currencyTriggerName">人民币</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="currency-menu" id="currencyMenu" role="listbox" aria-label="选择统计币种" hidden></div>
+                </span>
+              </span>
+              <button class="home-add" id="homeAddBtn" type="button">+ 添加</button>
+            </span>
             <span class="hero-amount"><span class="stat-num hero-num" id="statMonthly">—</span></span>
-            <p class="summary-yearly"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="statYearly">一年约 —</span></p>
+            <p class="summary-yearly"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="statYearly">一年约 —</span></p>
+            <div class="auto-track-wrap" id="autoTrackWrap" hidden></div>
+            <div class="cadence-wrap" id="cadenceWrap" hidden></div>
           </div>
           <div class="summary-side">
             <div class="mini-stats">
@@ -91,6 +106,16 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           <div id="categoryBars"></div>
         </section>
       </div>
+      <section class="summary upcoming-card" id="upcomingCard" aria-label="近期到期" hidden>
+        <div class="upcoming-head">
+          <div>
+            <h3>近期到期</h3>
+            <p>按到期先后排列，可快速顺延周期</p>
+          </div>
+          <button type="button" class="btn ghost" id="upcomingAllBtn">查看全部</button>
+        </div>
+        <div id="upcomingList"></div>
+      </section>
 
       </div>
       <div id="subsView" hidden>
