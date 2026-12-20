@@ -821,6 +821,7 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 @media (min-width: 768px) {
   .mini-stats { grid-template-columns:repeat(2, 1fr); grid-auto-rows:1fr; }
   .mini-stat { justify-content:center; }
+  .mini-stat.danger { grid-column:span 2; }
 }
 .mini-stat {
   appearance:none;
