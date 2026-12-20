@@ -983,6 +983,9 @@ test("属性·首页近期到期续费不依赖列表筛选、分类精确筛选
   assert.ok(!app.includes("listBtn.click()"), "首页续费不借道可能被筛选掉的列表按钮");
   assert.ok(app.includes('(s.category || "未分类") !== categoryFilter'), "分类按精确值筛，未分类对应空分类");
   assert.ok(app.includes("categoryFilter = row.dataset.catJump"), "点分类条走分类筛选不塞搜索框");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  assert.ok(app.includes('" is-empty"') && css.includes(".cadence-bar.is-empty"), "空柱条不用 empty 类名，避免撞上空状态卡片的内边距");
+  assert.ok(css.includes(".avatar-img {") && css.includes("position:absolute; inset:0"), "真实图标绝对定位盖住首字，不被挤裁切");
 });
 
 test("属性·样式文件括号配平", async () => {

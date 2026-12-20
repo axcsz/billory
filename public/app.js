@@ -273,7 +273,7 @@ function renderStats() {
     const has12 = bars12.some((b) => b.total > 0);
     cadenceWrap.hidden = !has12;
     if (has12) {
-      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span><span>悬停查看各月预计账单</span></div><div class="cadence-strip">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
+      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span><span>悬停查看各月预计账单</span></div><div class="cadence-strip">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " is-empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
     }
   }
   // 近期到期预览（首页）
