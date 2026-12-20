@@ -179,13 +179,22 @@ function renderStats() {
   $("statSoon").textContent = soonCount;
   const next = active.filter((s) => s.days_left >= 0).sort((x, y) => x.days_left - y.days_left)[0];
   $("statExpired").textContent = expiredCount;
+  // 有过期订阅时，概览卡上方先出红色横幅，点整条去已过期筛选。
+  const bannerEl = $("attentionBanner");
+  if (bannerEl) {
+    const oldest = active.filter((s) => s.days_left < 0).sort((x, y) => x.days_left - y.days_left)[0];
+    bannerEl.hidden = !oldest;
+    if (oldest) {
+      $("attentionText").textContent = `${oldest.name} 等 ${expiredCount} 项订阅已过期，请及时确认是否续费或停订`;
+    }
+  }
   const nextEl = $("statNext");
-  nextEl.hidden = !next && !expiredCount;
+  nextEl.hidden = !next;
   const calIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-  nextEl.dataset.statFilter = expiredCount ? "expired" : "soon";
-  nextEl.innerHTML = expiredCount
-    ? `${calIcon}<span class="next-text">有 ${expiredCount} 条已过期</span><span class="badge danger">去续费</span>`
-    : next ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>` : "";
+  nextEl.dataset.statFilter = "soon";
+  nextEl.innerHTML = next
+    ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>`
+    : "";
   $("statSoon").closest(".mini-stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".mini-stat").classList.toggle("zero", expiredCount === 0);
   // 按币种分别统计，不混加；主币种优先人民币。
@@ -632,12 +641,16 @@ function syncPressed(elements, isOn) {
 function setFilter(next) {
   filter = next;
   syncPressed(document.querySelectorAll("#filterTabs button"), (b) => b.dataset.filter === next);
-  syncPressed(document.querySelectorAll("[data-stat-filter]"), (b) => b.dataset.statFilter === next);
+  syncPressed(document.querySelectorAll("[data-stat-filter]:not(#attentionBanner)"), (b) => b.dataset.statFilter === next);
 }
 function applyListChange() { renderList(); syncUrl(); }
 
 document.querySelectorAll("[data-stat-filter]").forEach((b) => {
-  b.addEventListener("click", () => { setFilter(b.dataset.statFilter); renderList(); showPage("subs"); syncUrl(); });
+  b.addEventListener("click", () => {
+    categoryFilter = "";
+    $("searchInput").value = "";
+    setFilter(b.dataset.statFilter); renderList(); showPage("subs"); syncUrl();
+  });
 });
 
 let searchTimer = null;

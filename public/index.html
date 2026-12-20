@@ -59,6 +59,10 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
 
     <section id="appSection" hidden>
       <div id="homeView">
+      <button type="button" class="attention-banner" id="attentionBanner" data-stat-filter="expired" hidden>
+        <span class="attention-text" id="attentionText"></span>
+        <span class="attention-cta">去处理 <span aria-hidden="true">→</span></span>
+      </button>
       <section class="summary" id="summaryCard" aria-label="订阅概览" aria-busy="true">
         <div class="summary-main">
           <div class="summary-hero summary-hero-grain">

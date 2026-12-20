@@ -536,6 +536,39 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 .auth h2 { margin:0 0 6px; font-size:20px; font-weight:700; }
 .auth form { display:grid; gap:16px; margin-top:20px; }
 
+/* ===== Expired Attention Banner ===== */
+.attention-banner {
+  appearance:none;
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  min-height:52px;
+  padding:14px 20px;
+  margin-bottom:20px;
+  border:1px solid var(--danger-border);
+  border-radius:14px;
+  background:var(--danger-bg);
+  color:var(--danger);
+  font:inherit;
+  font-size:14px;
+  font-weight:500;
+  text-align:left;
+  cursor:pointer;
+}
+.attention-banner[hidden] { display:none; }
+.attention-text { min-width:0; }
+.attention-cta { flex-shrink:0; font-weight:700; white-space:nowrap; }
+.attention-banner:hover { border-color:var(--danger); }
+.attention-banner:focus-visible {
+  outline:none;
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+}
+@media (max-width: 639px) {
+  .attention-banner { padding:12px 16px; font-size:13.5px; }
+}
+
 /* ===== Summary Hero Card ===== */
 .summary {
   position:relative;
