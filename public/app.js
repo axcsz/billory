@@ -177,7 +177,6 @@ function renderStats() {
   const soonCount = active.filter((s) => s.days_left >= 0 && s.days_left <= 7).length;
   const expiredCount = active.filter((s) => s.days_left < 0).length;
   $("statSoon").textContent = soonCount;
-  const next = active.filter((s) => s.days_left >= 0).sort((x, y) => x.days_left - y.days_left)[0];
   $("statExpired").textContent = expiredCount;
   // 有过期订阅时，概览卡上方先出红色横幅，点整条去已过期筛选。
   const bannerEl = $("attentionBanner");
@@ -188,13 +187,6 @@ function renderStats() {
       $("attentionText").textContent = `${oldest.name} 等 ${expiredCount} 项订阅已过期，请及时确认是否续费或停订`;
     }
   }
-  const nextEl = $("statNext");
-  nextEl.hidden = !next;
-  const calIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-  nextEl.dataset.statFilter = "soon";
-  nextEl.innerHTML = next
-    ? `${calIcon}<span class="next-text">最近到期：${esc(next.name)} · ${esc(shortDate(next.expiry_date))}</span><span class="badge ${next.days_left <= 7 ? "warn" : "ok"}">${next.days_left === 0 ? "今天到期" : `剩 ${next.days_left} 天`}</span>`
-    : "";
   $("statSoon").closest(".mini-stat").classList.toggle("zero", soonCount === 0);
   $("statExpired").closest(".mini-stat").classList.toggle("zero", expiredCount === 0);
   // 按币种分别统计，不混加；主币种优先人民币。
