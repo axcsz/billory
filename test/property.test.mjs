@@ -1018,6 +1018,7 @@ test("属性·桌面版式修复不回退", async () => {
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   // 表格长名称截断、操作列吸右，不横向溢出截断按钮
   assert.ok(css.includes("table-layout:fixed"), "表格固定布局按列宽分配");
+  assert.ok(css.includes(".subs-table th:nth-child(3)") && css.includes("min-width:0; font-size:12.5px"), "手机表格藏两列不横滑");
   assert.ok(css.includes(".subs-table .cell-title") && css.includes("text-overflow:ellipsis"), "长名称省略号截断");
   assert.ok(css.includes("position:sticky; right:0"), "操作列吸右");
   assert.ok(app.includes("<colgroup>"), "表格有列宽定义");
