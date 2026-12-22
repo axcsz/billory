@@ -847,14 +847,13 @@ document.querySelectorAll("[data-stat-filter]").forEach((b) => {
 let searchTimer = null;
 $("searchInput").addEventListener("input", (e) => {
   if (e.isComposing) return; // 拼音组词中不搜，选完词再搜
-  categoryFilter = ""; // 手动搜索接管筛选，不再叠加分类
+  // 搜索与分类、状态筛选叠加，不清分类。
   clearTimeout(searchTimer);
   searchTimer = setTimeout(applyListChange, 120);
 });
 $("searchInput").addEventListener("compositionend", applyListChange);
 $("searchClear").addEventListener("click", () => {
   $("searchInput").value = "";
-  categoryFilter = "";
   applyListChange();
   $("searchInput").focus();
 });

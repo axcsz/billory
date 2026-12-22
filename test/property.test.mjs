@@ -1055,3 +1055,27 @@ test("属性·桌面验收 8 条修复不回退", async () => {
   assert.ok(css.includes(".cal-grid.is-empty-month .cal-cell { min-height:62px; }"), "空月降行高");
   assert.ok(app.includes("is-empty-month"), "空月状态由渲染标记");
 });
+
+test("属性·占位符省略号统一、分类与搜索状态可叠加", async () => {
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  // N1 用户可见占位符统一中文省略号，不用三个英文句点
+  assert.ok(html.includes('placeholder="如爱奇艺、iCloud…"'), "名称占位符用中文省略号");
+  assert.ok(!/placeholder="[^"]*\.\.\."/.test(html), "占位符不用三个英文句点");
+  // N2 搜索输入与清除搜索不清除分类，分类可与搜索叠加
+  const searchInput = app.slice(app.indexOf('$("searchInput").addEventListener("input"'), app.indexOf('$("searchInput").addEventListener("compositionend"'));
+  assert.ok(!searchInput.includes('categoryFilter = ""'), "搜索输入保留分类");
+  const searchClear = app.slice(app.indexOf('$("searchClear").addEventListener("click"'), app.indexOf('$("sortNote").addEventListener("click"'));
+  assert.ok(!searchClear.includes('categoryFilter = ""'), "清除搜索只清搜索、保留分类");
+  // 状态筛选切换保留分类
+  const filterTabs = app.slice(app.indexOf('$("filterTabs").addEventListener("click"'), app.indexOf('$("emptyHint").addEventListener("click"'));
+  assert.ok(!filterTabs.includes('categoryFilter = ""'), "状态筛选保留分类");
+  // 既有联动不改坏：概览分类跳订阅页设分类、恢复全部清三者、URL 同步带分类
+  assert.ok(app.includes("categoryFilter = row.dataset.catJump"), "概览分类跳订阅页仍设分类");
+  assert.ok(app.includes('$("searchInput").value = ""; setFilter("all"); categoryFilter = "";'), "恢复全部清搜索筛选分类");
+  assert.ok(app.includes('params.set("category", categoryFilter)'), "URL 同步保留分类参数");
+  // 列表过滤三者同时生效（叠加而非互斥）
+  assert.ok(app.includes('(s.category || "未分类") !== categoryFilter'), "分类过滤生效");
+  assert.ok(app.includes('filter === "soon"') && app.includes("includes(keyword)"), "状态与搜索过滤同时生效");
+});
