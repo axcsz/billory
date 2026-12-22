@@ -34,7 +34,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
     <header class="topbar">
       <div class="brand">
         <h1><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>Billory</h1>
-        <p class="subtitle" id="subtitle">订阅助手</p>
+        <p class="subtitle">订阅助手</p>
       </div>
       <div class="top-actions" id="topActions" hidden>
         <button class="btn ghost" id="themeBtn" type="button">外观</button>
@@ -94,28 +94,24 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
           </div>
         </div>
         <div class="cadence-wrap" id="cadenceWrap" hidden></div>
-        <div class="currency-summary" id="currencySummary" hidden></div>
         <p class="zero-note" id="zeroNote" hidden></p>
         <p class="calc-note">月均按开始日到到期日的实际跨度折算；币种分开算，不做汇率换算。</p>
       </section>
       <div class="charts-row" id="categoryWrap" hidden>
-        <section class="summary chart-card" id="trendCard" aria-label="支出趋势">
+        <section class="summary chart-card" id="trendCard">
           <h3 class="category-title">支出趋势</h3>
           <p class="chart-sub" id="trendSub">近 6 个月每月支出</p>
           <div id="trendChart"></div>
         </section>
-        <section class="summary chart-card" id="categoryCard" aria-label="分类支出">
+        <section class="summary chart-card" id="categoryCard">
           <h3 class="category-title">分类支出</h3>
           <p class="chart-sub" id="categorySub">各分类月均支出</p>
           <div id="categoryBars"></div>
         </section>
       </div>
-      <section class="summary upcoming-card" id="upcomingCard" aria-label="近期到期" hidden>
+      <section class="summary upcoming-card" id="upcomingCard" hidden>
         <div class="upcoming-head">
-          <div>
-            <h3>近期到期</h3>
-            <p>按到期先后排列，可快速顺延周期</p>
-          </div>
+          <h3>近期到期</h3>
           <button type="button" class="btn ghost" id="upcomingAllBtn">查看全部</button>
         </div>
         <div id="upcomingList"></div>
@@ -181,7 +177,7 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <h2 id="settingsTitle" class="visually-hidden">设置</h2>
     <form id="settingsForm">
             <section class="settings-group"><h3>通知</h3>
-      <div class="row2">
+      <div class="notify-row">
       <label>通知渠道
         <select id="sChannel" name="channel">
           <option value="none">不推送</option>
@@ -242,7 +238,6 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       <dl class="data-info">
         <div><dt>备份内容</dt><dd>全部订阅 · JSON 文件</dd></div>
         <div><dt>导入方式</dt><dd>新增条目，重复的自动跳过</dd></div>
-        <div><dt>建议</dt><dd>换设备或重新部署前先导出一份</dd></div>
       </dl>
       </section>
       <section class="settings-group"><h3>安全</h3>
@@ -264,8 +259,8 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
       </section>
 
       <p class="notice" id="settingsNotice" role="status" hidden></p>
-      <div class="dialog-actions sticky">
-        <button class="btn primary" type="submit" id="settingsSave">保存通知设置</button>
+      <div class="dialog-actions">
+        <button class="btn primary" type="submit" id="settingsSave">保存设置</button>
       </div>
     </form>
   </section>

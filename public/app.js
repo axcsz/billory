@@ -1,7 +1,7 @@
 import {
   CURRENCY_ORDER, CURRENCY_NAMES, normalizeCurrency, priceText, addMonths,
   pickPrimaryCurrency, categorySelection, isExpiryManual, changedFields,
-  periodLabel, renewExpiry,
+  periodLabel, renewExpiry, diffDays,
 } from "./logic.js";
 
 const $ = (id) => document.getElementById(id);
@@ -167,10 +167,9 @@ function daysBadge(sub) {
 }
 
 function cycleProgress(sub) {
-  const total = (Date.parse(sub.expiry_date) - Date.parse(sub.start_date)) / 86400000;
-  if (!total || total <= 0) return today >= sub.expiry_date ? 100 : 0;
-  const elapsed = (Date.parse(today) - Date.parse(sub.start_date)) / 86400000;
-  return Math.min(100, Math.max(0, Math.round((elapsed / total) * 100)));
+  const total = diffDays(sub.start_date, sub.expiry_date);
+  if (total <= 0) return today >= sub.expiry_date ? 100 : 0;
+  return Math.min(100, Math.max(0, Math.round((diffDays(sub.start_date, today) / total) * 100)));
 }
 
 let chartSignature = "";
@@ -190,7 +189,7 @@ function renderStats() {
     const oldest = active.filter((s) => s.days_left < 0).sort((x, y) => x.days_left - y.days_left)[0];
     bannerEl.hidden = !oldest;
     if (oldest) {
-      $("attentionText").textContent = `${oldest.name} 等 ${expiredCount} 项订阅已过期，请及时确认是否续费或停订`;
+      $("attentionText").textContent = `${oldest.name} 等 ${expiredCount} 项订阅已过期`;
     }
   }
   $("statSoon").closest(".mini-stat").classList.toggle("zero", soonCount === 0);
@@ -212,38 +211,26 @@ function renderStats() {
   $("statLabel").textContent = allCurrencies.length >= 2
     ? "每月支出"
     : `每月支出（${CURRENCY_NAMES[selectedCurrency] || selectedCurrency}）`;
-  const _fmtHero = priceText(shownMonthly, selectedCurrency);
-  const _mHero = _fmtHero.match(/^([^\d]+)([\d,]+)(\.[\d]+)?$/);
-  if (_mHero) {
-    $("statMonthly").innerHTML = `<span class="hero-sym">${esc(_mHero[1])}</span><span class="hero-int">${esc(_mHero[2])}</span>${_mHero[3] ? `<span class="hero-frac">${esc(_mHero[3])}</span>` : ""}`;
+  const heroText = priceText(shownMonthly, selectedCurrency);
+  const heroParts = heroText.match(/^([^\d]+)([\d,]+)(\.[\d]+)?$/);
+  if (heroParts) {
+    $("statMonthly").innerHTML = `<span class="hero-sym">${esc(heroParts[1])}</span><span class="hero-int">${esc(heroParts[2])}</span>${heroParts[3] ? `<span class="hero-frac">${esc(heroParts[3])}</span>` : ""}`;
   } else {
-    $("statMonthly").textContent = _fmtHero;
+    $("statMonthly").textContent = heroText;
   }
   const zeroEl = $("zeroNote");
   const hasAny = subscriptions.length > 0;
   zeroEl.hidden = !(hasAny && active.length === 0);
-  if (!zeroEl.hidden) zeroEl.textContent = "现在没有计入每月支出的订阅（买断不计入，停订的不提醒）。点右上「+ 添加」加一条。";
+  if (!zeroEl.hidden) zeroEl.textContent = "没有计入每月支出的订阅（买断和停订不计）。";
   $("statYearly").textContent = `一年约 ${priceText(Math.round(shownMonthly * 12), selectedCurrency)}`;
-  // 多币种时启用可扩展下拉菜单切换（避免币种增加时撑乱布局）。
-  const pickerEl = $("currencyPicker");
-  const menuEl = $("currencyMenu");
-  const summaryEl = $("currencySummary");
-  if (pickerEl && menuEl) {
-    pickerEl.hidden = allCurrencies.length < 2;
-    $("currencyTriggerCode").textContent = selectedCurrency;
-    $("currencyTriggerName").textContent = CURRENCY_NAMES[selectedCurrency] || selectedCurrency;
-    menuEl.innerHTML = allCurrencies.map((code) => {
-      const entry = byCurrency.get(code);
-      const isActive = code === selectedCurrency;
-      return `<button type="button" role="option" aria-selected="${isActive}" class="currency-option${isActive ? " active" : ""}" data-currency="${code}"><span class="currency-option-meta"><span class="currency-option-code">${esc(CURRENCY_NAMES[code] || code)} · ${code}</span><span class="currency-option-count">${entry.count} 项订阅</span></span><span class="currency-option-amt">${esc(priceText(entry.monthly, code))}/月</span></button>`;
-    }).join("") + `<div class="currency-menu-note">各币种独立统计，不做汇率换算</div>`;
-    summaryEl.hidden = true;
-    summaryEl.dataset.count = allCurrencies.length;
-  } else {
-    summaryEl.hidden = allCurrencies.length < 2;
-    summaryEl.dataset.count = allCurrencies.length;
-  }
-  // 自动续费占比条
+  $("currencyPicker").hidden = allCurrencies.length < 2;
+  $("currencyTriggerCode").textContent = selectedCurrency;
+  $("currencyTriggerName").textContent = CURRENCY_NAMES[selectedCurrency] || selectedCurrency;
+  $("currencyMenu").innerHTML = allCurrencies.map((code) => {
+    const entry = byCurrency.get(code);
+    const isActive = code === selectedCurrency;
+    return `<button type="button" role="option" aria-selected="${isActive}" class="currency-option${isActive ? " active" : ""}" data-currency="${code}"><span class="currency-option-meta"><span class="currency-option-code">${esc(CURRENCY_NAMES[code] || code)} · ${code}</span><span class="currency-option-count">${entry.count} 项订阅</span></span><span class="currency-option-amt">${esc(priceText(entry.monthly, code))}/月</span></button>`;
+  }).join("");
   const autoWrap = $("autoTrackWrap");
   if (autoWrap) {
     let autoM = 0, manualM = 0;
@@ -258,7 +245,6 @@ function renderStats() {
       autoWrap.innerHTML = `<div class="auto-track"><span style="width:${pctAuto}%"></span></div><div class="auto-track-meta"><span>自动续费 <strong>${esc(priceText(autoM, selectedCurrency))}</strong>/月（${pctAuto}%）</span><span>手动 <strong>${esc(priceText(manualM, selectedCurrency))}</strong>/月</span></div>`;
     }
   }
-  // 未来 12 个月扣费节奏条
   const cadenceWrap = $("cadenceWrap");
   if (cadenceWrap) {
     const nowC = new Date();
@@ -280,16 +266,15 @@ function renderStats() {
     const has12 = bars12.some((b) => b.total > 0);
     cadenceWrap.hidden = !has12;
     if (has12) {
-      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span><span>悬停查看各月预计账单</span></div><div class="cadence-strip">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " is-empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
+      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span></div><div class="cadence-strip">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " is-empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
     }
   }
-  // 近期到期预览（首页）
   const upCard = $("upcomingCard");
   const upList = $("upcomingList");
   if (upCard && upList) {
     const soonest = [...active].sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999)).slice(0, 5);
     upCard.hidden = soonest.length === 0;
-    upList.innerHTML = soonest.map((s) => `<div class="upcoming-row"><div class="upcoming-left">${avatar(s)}<div style="min-width:0"><div class="upcoming-title">${esc(s.name)}</div><div class="upcoming-sub">${esc(shortDate(s.expiry_date))} · ${daysBadge(s)}${s.payment_method ? " · " + esc(s.payment_method) : ""}</div></div></div><div class="upcoming-right"><div class="upcoming-price">${s.price ? esc(priceText(s.price, s.currency)) + `<span class="muted" style="font-size:11px;font-weight:400">/${esc(periodLabel(s))}</span>` : "免费"}</div><button type="button" class="btn ${s.days_left <= 7 ? "primary" : "renew"}" data-action="renew" data-id="${Number(s.id)}" style="min-height:32px;padding:0 12px;font-size:12.5px">续费</button></div></div>`).join("");
+    upList.innerHTML = soonest.map((s) => `<div class="upcoming-row"><div class="upcoming-left">${avatar(s)}<div class="shrink"><div class="upcoming-title">${esc(s.name)}</div><div class="upcoming-sub">${esc(shortDate(s.expiry_date))} · ${daysBadge(s)}${s.payment_method ? " · " + esc(s.payment_method) : ""}</div></div></div><div class="upcoming-right"><div class="upcoming-price">${s.price ? esc(priceText(s.price, s.currency)) + `<span class="muted price-suffix">/${esc(periodLabel(s))}</span>` : "免费"}</div><button type="button" class="btn btn-sm ${s.days_left <= 7 ? "primary" : "renew"}" data-action="renew" data-id="${Number(s.id)}">续费</button></div></div>`).join("");
   }
 
   const catMap = new Map();
@@ -302,7 +287,6 @@ function renderStats() {
   // 分类多了先看前 5 个，其余合并成「其他」，点开在卡内滚动看全部，卡不越撑越高。
   const cats = catExpanded ? allCats : allCats.slice(0, 5);
   const restCats = catExpanded ? [] : allCats.slice(5);
-  // 图表跟随所选币种。
   const showTrend = active.some((s) => normalizeCurrency(s.currency) === selectedCurrency && s.monthly_cost);
   $("categoryWrap").hidden = !showTrend;
   $("categoryCard").hidden = cats.length < 1;
@@ -318,7 +302,6 @@ function renderStats() {
     active.map((s) => [s.id, s.start_date, s.created_at, s.monthly_cost, s.currency])]);
   if (showTrend && signature !== chartSignature) {
     chartSignature = signature;
-    // 纯 SVG 图表，只算所选币种。
     const CAT_COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `var(--chart-${i})`);
     const isWideSym = selectedCurrency === "JPY" || selectedCurrency === "HKD" || selectedCurrency === "TWD";
     const W = 540, H = 188, padL = isWideSym ? 68 : 54, padT = 18, plotH = 132, plotW = W - padL - 18;
@@ -347,13 +330,11 @@ function renderStats() {
     const line = pts.map((pt) => pt.join(",")).join(" ");
     $("trendChart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="近6个月支出趋势，本月 ${esc(priceText(shownMonthly, selectedCurrency))}">${grid(tMax)}<polygon points="${padL},${padT + plotH} ${line} ${padL + plotW},${padT + plotH}" class="trend-area"/><polyline points="${line}" class="trend-line"/>${pts.map((pt, i) => `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" class="trend-dot"><title>${months[i].label} ${esc(priceText(months[i].value, selectedCurrency))}/月</title></circle>${months[i].value ? `<text x="${pt[0]}" y="${pt[1] - 9}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" class="chart-value">${esc(priceText(months[i].value, selectedCurrency))}</text>` : ""}<text x="${pt[0]}" y="${H - 8}" text-anchor="middle" class="chart-axis">${months[i].label}</text>`).join("")}</svg>`;
     const total = allCats.reduce((sum, [, val]) => sum + val, 0);
-    const bMax = Math.max(...cats.map(([, val]) => val), 1) * 1.15;
-    const slot = plotW / cats.length, barW = Math.min(52, slot * 0.62);
     const topCatVal = Math.max(...cats.map(([, val]) => val), 1);
     const catRow = (name, val, color, attrs) => {
       const pct = total > 0 ? Math.round((val / total) * 100) : 0;
       const wPct = Math.max(5, Math.round((val / topCatVal) * 100));
-      return `<button type="button" class="cat-row-btn" ${attrs}><div class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted" style="font-size:11px;font-weight:400">/月</span></span></div><div class="cat-track"><div class="cat-fill" style="width:${wPct}%;background:${color}"></div></div></button>`;
+      return `<button type="button" class="cat-row-btn" ${attrs}><div class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted price-suffix">/月</span></span></div><div class="cat-track"><div class="cat-fill" style="width:${wPct}%;background:${color}"></div></div></button>`;
     };
     const otherVal = restCats.reduce((sum, [, val]) => sum + val, 0);
     $("categoryBars").innerHTML = `<div class="cat-list${catExpanded ? " expanded" : ""}">${cats.map(([name, val], i) =>
@@ -382,13 +363,13 @@ function subActions(s) {
 function reminderText(s) {
   if (isBuyout(s)) return "买断，无提醒";
   const days = String(s.reminder_days || "").split(/[,，\s]+/).filter(Boolean).map(Number);
-  const parts = days.map((d) => d === 0 ? "当天" : `提前 ${d} 天`);
+  const parts = days.map(reminderDayLabel);
   return `${s.auto_renew ? "自动续费" : "手动续费"}${parts.length ? ` · ${parts.join("/")}` : ""}`;
 }
 
 function renderTable(list) {
   const rows = list.map((s) => `<tr>
-      <td><div class="cell-name">${avatar(s)}<div style="min-width:0"><div class="cell-title">${esc(s.name)}</div><div class="cell-sub">${esc(s.category || "未分类")}</div></div></div></td>
+      <td><div class="cell-name">${avatar(s)}<div class="shrink"><div class="cell-title">${esc(s.name)}</div><div class="cell-sub">${esc(s.category || "未分类")}</div></div></div></td>
       <td>${daysBadge(s)}<div class="cell-sub">${isBuyout(s) ? `购买 ${esc(shortDate(s.start_date))}` : `到期 ${esc(shortDate(s.expiry_date))}`}</div></td>
       <td><div>${esc(s.payment_method || "—")}</div><div class="cell-sub">${esc(reminderText(s))}</div></td>
       <td class="num">${s.price ? `${esc(priceText(s.price, s.currency))}<div class="cell-sub">${isBuyout(s) ? "买断" : `/${esc(periodLabel(s))}`}</div>` : "免费"}</td>
@@ -469,10 +450,7 @@ function renderList() {
           ${s.price ? `<div class="item-price">${esc(priceText(s.price, s.currency))}<small>买断</small></div>` : ""}
         </div>
         <div class="item-meta">${meta}</div>
-        <div class="item-actions">
-          <button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
-          <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
-        </div>
+        <div class="item-actions">${subActions(s)}</div>
       </article>`;
     }
     const cls = s.status === "cancelled" ? "cancelled"
@@ -499,19 +477,11 @@ function renderList() {
         <div class="progress-row">
           <div class="progress" role="progressbar" aria-label="本周期已用 ${pct}%" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="transform:scaleX(${pct / 100})"></span></div>
         </div>
-        <div class="item-actions">
-          ${s.status === "active"
-            ? `<button class="btn ${s.days_left <= 7 ? "urgent" : "renew"}" data-action="renew" data-id="${Number(s.id)}">续费</button>`
-            : `<button class="btn primary" data-action="resume" data-id="${Number(s.id)}">恢复</button>`}
-          <button class="btn ghost" data-action="edit" data-id="${Number(s.id)}">编辑</button>
-          ${s.status === "active" ? `<button class="btn ghost" data-action="cancel" data-id="${Number(s.id)}">停订</button>` : ""}
-          <button class="btn ghost danger-text" data-action="delete" data-id="${Number(s.id)}">删除</button>
-        </div>
+        <div class="item-actions">${subActions(s)}</div>
       </article>`;
   }).join("");
 }
 
-// 用接口返回的单条记录更新本地列表。
 function upsertLocal(sub) {
   const i = subscriptions.findIndex((s) => s.id === sub.id);
   if (i >= 0) subscriptions[i] = sub; else subscriptions.push(sub);
@@ -535,7 +505,6 @@ async function loadSubscriptions() {
   }
 }
 
-// 回到前台且日期已变时重新拉取。
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || $("appSection").hidden) return;
   if (today && localDateStr(new Date()) !== today) loadSubscriptions();
@@ -616,7 +585,7 @@ function renderCalendar() {
     ${dayItems.length ? dayItems.map((s) => `
       <div class="cal-day-item">
         <div class="cal-day-top">
-          <div class="cal-day-name">${avatar(s)}<div style="min-width:0">
+          <div class="cal-day-name">${avatar(s)}<div class="shrink">
             <div class="cal-month-name">${esc(s.name)}</div>
             <div class="cal-month-sub">${s.auto_renew ? "自动续费" : "手动续费"} · ${esc(s.payment_method || s.category || "未分类")}</div>
           </div></div>
@@ -627,19 +596,19 @@ function renderCalendar() {
           <button type="button" class="btn ghost" data-cal-action="edit" data-id="${Number(s.id)}">编辑详情</button>
         </div>
       </div>`).join("")
-    : `<p class="cal-empty-note">点击日历上标有软件名称的日期，即可查看当日扣费详情并快速续费。</p>`}`;
+    : `<p class="cal-empty-note">点一个有标记的日期看详情。</p>`}`;
 
   $("calMonthList").innerHTML = `
     <h3>本月到期清单</h3>
     ${monthItems.length ? monthItems.map((s) => `
       <button type="button" class="cal-month-row" data-cal-day="${esc(s.expiry_date)}">
-        <span style="min-width:0">
+        <span class="shrink">
           <span class="cal-month-name">${esc(s.name)}</span>
-          <span class="cal-month-sub" style="display:block">${Number(s.expiry_date.slice(5, 7))}月${Number(s.expiry_date.slice(8, 10))}日 · ${esc(CURRENCY_NAMES[normalizeCurrency(s.currency)] || s.currency)}</span>
+          <span class="cal-month-sub">${Number(s.expiry_date.slice(5, 7))}月${Number(s.expiry_date.slice(8, 10))}日 · ${esc(CURRENCY_NAMES[normalizeCurrency(s.currency)] || s.currency)}</span>
         </span>
         <span class="cal-month-price">${s.price ? esc(priceText(s.price, s.currency)) : "免费"}</span>
       </button>`).join("")
-    : `<p class="cal-empty-note">当前月份没有需要续费的项目。</p>`}`;
+    : `<p class="cal-empty-note">本月没有到期的订阅。</p>`}`;
 }
 
 $("calendarView").addEventListener("click", async (e) => {
@@ -680,7 +649,6 @@ $("calTodayBtn").addEventListener("click", () => {
   renderCalendar();
 });
 
-// 首页看概览，订阅页看列表，日历页看到期分布。
 let currentPage = "home";
 function showPage(page, push = true) {
   if (page !== "settings") currentPage = page;
@@ -890,7 +858,6 @@ $("emptyHint").addEventListener("click", (e) => {
   else { $("searchInput").value = ""; setFilter("all"); categoryFilter = ""; applyListChange(); }
 });
 
-// 添加 / 编辑
 
 let expiryManual = false;
 function syncExpiry() {
@@ -1042,7 +1009,6 @@ function openEdit(sub = null) {
 }
 
 
-// 页面内确认框，替代原生 confirm。
 let confirmResolve = null;
 function askConfirm(message, okText = "确定", danger = false) {
   $("confirmText").textContent = message;
@@ -1114,7 +1080,7 @@ $("editForm").addEventListener("submit", async (e) => {
   if (!fieldError("fReminder", "reminderError",
       !buyout && reminderValue && reminderValue.split(/[,，\s]+/).filter(Boolean)
         .some((t) => !/^\d+$/.test(t) || +t > 365)
-        ? "提醒天数填错了，照 7,3,1,0 这样填，留空就不提醒。" : "")) return;
+        ? "提醒天数不对。" : "")) return;
   if (!fieldError("fExpiry", "expiryError",
       buyout ? ""
         : !$("fStart").value || !$("fExpiry").value
@@ -1179,7 +1145,6 @@ $("editForm").addEventListener("submit", async (e) => {
   }
 });
 
-// 重绘后恢复原按钮焦点。
 function restoreActionFocus(id, action) {
   document.querySelector(`#list button[data-id="${Number(id)}"][data-action="${action}"]`)?.focus();
 }
@@ -1250,7 +1215,6 @@ $("list").addEventListener("click", async (e) => {
   }
 });
 
-// 设置
 
 const CHANNEL_HINTS = {
   none: "不推送，只在页面里看到期。",
@@ -1310,7 +1274,7 @@ const SECRET_FIELDS = { sSendkey: "sendkey", sToken: "token", sWecomWebhook: "we
 const SECRET_PLACEHOLDERS = {
   sSendkey: "SCT 开头的一串…", sToken: "在 pushplus.plus 复制…",
   sWecomWebhook: "https://qyapi.weixin.qq.com/…", sWebhook: "https://…",
-  sBotToken: "", sChatId: "", sBarkKey: "Bark app 里复制的 Key…", sBarkServer: "留空用官方 api.day.app…",
+  sBarkKey: "Bark app 里复制的 Key…", sBarkServer: "留空用官方 api.day.app…",
 };
 
 let savedBotToken = "";
@@ -1319,7 +1283,7 @@ function maskBotToken(token) {
 }
 function refreshSecretHints(notify) {
   for (const [id, key] of Object.entries(SECRET_FIELDS)) {
-    $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改…" : SECRET_PLACEHOLDERS[id];
+    $(id).placeholder = notify[`has_${key}`] ? "已保存，留空不修改…" : (SECRET_PLACEHOLDERS[id] || "");
   }
   // Bot Token 默认打码；Chat ID 直接显示。
   savedBotToken = notify.bot_token || "";
@@ -1389,7 +1353,6 @@ window.addEventListener("popstate", async () => {
   }
 });
 
-// 密钥默认打码，点击临时显示明文。
 document.querySelectorAll("[data-toggle]").forEach((btn) => {
   btn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -1530,8 +1493,7 @@ $("importFile").addEventListener("change", async (e) => {
     await loadSubscriptions();
     settingsSnapshot = settingsFormSnapshot();
     hideSettingsView();
-    toast(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}`
-      + (result.imported ? "。旧备份可能有重复，核对一下列表" : ""));
+    toast(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}`);
   } catch (err) {
     settingsNotice("导入失败：" + err.message, true);
   }
@@ -1564,7 +1526,6 @@ function markActive() {
   syncPressed(document.querySelectorAll("#modeSeg button"), (el) => el.dataset.value === rootEl.dataset.colorMode);
   syncThemeColor();
 }
-// 浏览器栏颜色跟随当前主题背景。
 function syncThemeColor() {
   const bg = getComputedStyle(rootEl).getPropertyValue("--bg").trim();
   if (!bg) return;
@@ -1615,13 +1576,9 @@ markActive();
 $("themeBtn").addEventListener("click", () => { markActive(); $("themeDialog").showModal(); });
 $("themeClose").addEventListener("click", () => $("themeDialog").close());
 
-$("currencySummary").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-currency]");
-  if (btn) { selectedCurrency = btn.dataset.currency; renderStats(); }
-});
 
 
-// === Redesign UI Interactions (Dropdown, Upcoming, Category Jump) ===
+// 币种下拉、近期到期续费、分类跳转。
 (() => {
   const btn = $("currencyMenuBtn");
   const menu = $("currencyMenu");

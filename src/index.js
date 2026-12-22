@@ -1,7 +1,6 @@
 import { addMonths, addDays, diffDays, periodMonths, normalizeCurrency, isSupportedCurrency, CURRENCY_SYMBOLS } from "../public/logic.js";
 export { addMonths, diffDays, periodMonths, normalizeCurrency };
 
-// Billory（订阅助手）：管理个人会员订阅，到期前提醒。
 const NOTIFY_KEYS = ["sendkey", "token", "wecom_webhook", "webhook", "bot_token", "chat_id", "bark_key", "bark_server"];
 
 const SCHEMA = [
@@ -99,7 +98,6 @@ async function ensureSchema(env) {
   schemaReady = true;
 }
 
-// 规范化图标域名，只保留普通域名，拒绝 IP 和本地地址。
 export function normalizeIconDomain(input) {
   let s = String(input || "").trim().toLowerCase();
   s = s.replace(/^https?:\/\//, "").split(/[\/?#]/)[0].replace(/:\d+$/, "").replace(/\.$/, "");
@@ -109,7 +107,6 @@ export function normalizeIconDomain(input) {
   return s;
 }
 
-// 从 App Store 结果中匹配同名应用图标。
 export function pickAppStoreIcon(name, results) {
   const norm = (t) => String(t || "").toLowerCase().replace(/[\s\-_:：·・+＋()（）【】\[\]]/g, "");
   let target = norm(name);
@@ -157,7 +154,6 @@ function iconResponse(buf, type, maxAge) {
 const KNOWN_STORE_ICONS = {
   "1password": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/62/2d/24/622d2405-0125-5493-0a95-ea99ada9c60b/AppIcon-0-0-1x_U007epad-0-8-0-P3-85-220.png/256x256bb.jpg",
 };
-// 读取限长位图并生成图标响应。
 async function bitmapIconResponse(resp) {
   const type = resp.ok && bitmapIconType(resp.headers.get("content-type"));
   if (!type) return null;
@@ -201,7 +197,6 @@ async function fetchAppStoreIcon(name) {
   return null;
 }
 
-// 日期工具（YYYY-MM-DD）
 
 export function parseDate(str) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || ""));
@@ -216,7 +211,6 @@ export function formatDate(d) {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
 }
 
-// 按时区缓存 Intl 日期格式化器。
 const dateFormatters = new Map();
 function dateFormatter(tz) {
   if (!dateFormatters.has(tz)) {
@@ -280,7 +274,6 @@ function fail(message, status = 400) {
   return json({ ok: false, error: message }, status);
 }
 
-// 限长读取二进制响应，超限放弃。
 async function readLimitedBytes(res, limit) {
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > limit) return null;
@@ -303,7 +296,6 @@ async function readLimitedBytes(res, limit) {
   return buf;
 }
 
-// 限长读取文本响应，只保留前 limit 字节。
 async function readLimitedText(res, limit) {
   if (!res.body) return "";
   const reader = res.body.getReader();
@@ -384,7 +376,6 @@ export async function verifyPassword(password, stored) {
   return timingSafeEqual(await sha256Hex(salt + ":" + password), hash.toLowerCase());
 }
 
-// 判断密码哈希是否需要升级。
 function passwordHashNeedsUpgrade(stored) {
   if (!stored?.startsWith("pbkdf2$")) return true;
   return parseInt(stored.split("$")[1], 10) < PBKDF2_ITERATIONS;
@@ -441,7 +432,6 @@ function sessionCookieName(request) {
   return isHttps(request) ? "__Host-session" : "session";
 }
 
-// 生成建会话的语句和 Cookie。
 async function prepareSession(env, request) {
   const token = randomHex(32);
   const expires = Date.now() + 30 * 86400000;
@@ -486,10 +476,9 @@ function parsePrice(raw, currency) {
   if (typeof raw === "number") n = raw;
   else if (typeof raw === "string" && /^-?(\d+\.?\d*|\.\d+)$/.test(raw.trim())) n = Number(raw.trim());
   else return { error: "价格填错了，填数字，如 25 或 15.99" };
-  if (!Number.isFinite(n)) return { error: "价格看起来不对" };
   if (n < 0) return { error: "价格不能是负数" };
   const limit = currency === "JPY" ? 100000000 : 1000000;
-  if (n > limit) return { error: "价格看起来不对" };
+  if (!Number.isFinite(n) || n > limit) return { error: "价格太大了" };
   return { price: currency === "JPY" ? Math.round(n) : Math.round(n * 100) / 100 };
 }
 
@@ -518,7 +507,6 @@ function validYear(dateStr) {
   return y >= 2000 && y <= 2100;
 }
 
-export // 解析 1 到 60 的整数周期，非法返回 0。
 function parseCycleMonths(raw) {
   const months = typeof raw === "number" ? raw
     : typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
@@ -568,12 +556,12 @@ export function validateSubscription(input, today) {
       reminderDays = parsed.days.join(",");
     }
   }
-  // 官网域名不合法时报错。
   const iconDomainText = textField(input.icon_domain);
-  if (iconDomainText === null) return { error: "官网域名格式不对，填 iqiyi.com 这样的，或留空" };
-  const iconDomainRaw = iconDomainText.trim();
-  const iconDomain = normalizeIconDomain(iconDomainRaw);
-  if (iconDomainRaw && !iconDomain) return { error: "官网域名格式不对，填 iqiyi.com 这样的，或留空" };
+  const iconDomainRaw = iconDomainText === null ? null : iconDomainText.trim();
+  const iconDomain = iconDomainRaw ? normalizeIconDomain(iconDomainRaw) : "";
+  if (iconDomainRaw === null || (iconDomainRaw && !iconDomain)) {
+    return { error: "官网域名格式不对，填 iqiyi.com 这样的，或留空" };
+  }
   const status = input.status === "cancelled" ? "cancelled" : "active";
   const category = textField(input.category);
   const paymentMethod = textField(input.payment_method);
@@ -759,7 +747,6 @@ async function sendNotificationInner(config, title, body) {
 
   const text = await readLimitedText(res, 8192);
   if (!res.ok) return { ok: false, error: `推送失败（HTTP ${res.status}）：${text.slice(0, 200)}` };
-  // 逐个核对渠道返回的成功标志。
   let data = null;
   try { data = JSON.parse(text); } catch { /* 非 JSON 响应：除 Telegram 外按成功处理 */ }
   if (channel === "telegram" && data?.ok !== true) {
@@ -818,7 +805,6 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
     if (!isNotifyTimeDue(now, timezone, config.notify_time)) {
       return { ok: true, sent: 0, message: "还没到设定的推送时间" };
     }
-    // 清理旧占位、登录尝试和过期会话。
     await env.DB.batch([
       env.DB.prepare("DELETE FROM reminder_log WHERE sent = 1 AND sent_date < date(?, '-365 days')").bind(today),
       env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(now.getTime() - 15 * 60000),
@@ -886,13 +872,11 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
     else { failedItems.push(...part); firstError = firstError || result.error; }
   }
   if (sentItems.length) {
-    // 标记已送达的提醒占位。
     await env.DB.batch(sentItems.map(({ sub, tier }) =>
       env.DB.prepare("UPDATE reminder_log SET sent = 1 WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
         .bind(sub.id, sub.expiry_date, tier)));
   }
   if (failedItems.length) {
-    // 只释放失败分片的占位，供下次重试。
     await env.DB.batch(failedItems.map(({ sub, tier }) =>
       env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
         .bind(sub.id, sub.expiry_date, tier)));
@@ -1070,7 +1054,6 @@ async function handleApi(request, env, url) {
     }));
     const icon = fetched.find(Boolean);
     if (icon) return icon;
-    // 图标获取失败缓存 30 分钟。
     return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
   }
 
@@ -1132,7 +1115,6 @@ async function handleApi(request, env, url) {
         ? addDays(base, spanDays)
         : addMonths(base, months, anchor);
       if (!newExpiry || Number(newExpiry.slice(0, 4)) > 2100) return fail("到期日太远了");
-      // 续费价格使用与添加、编辑相同的校验。
       let price = existing.price;
       if (body.price !== undefined) {
         const parsed = parsePrice(body.price, normalizeCurrency(existing.currency));
@@ -1192,13 +1174,11 @@ async function handleApi(request, env, url) {
   }
 
   if (path === "/api/settings" && method === "POST") {
-    // channel 必须明确传入，避免误关提醒。
-    if (body.channel === undefined) return fail("提醒渠道不对");
+    // channel 必须明确传入，避免误关提醒；没传时 String(undefined) 过不了下面的白名单。
     const channel = String(body.channel);
     if (!["none", "serverchan", "pushplus", "wecom", "telegram", "bark", "webhook"].includes(channel)) {
       return fail("提醒渠道不对");
     }
-    // 密钥只接受字符串和数字。
     for (const key of NOTIFY_KEYS) {
       if (body[key] !== undefined && body[key] !== null
           && typeof body[key] !== "string" && typeof body[key] !== "number") {
@@ -1219,7 +1199,6 @@ async function handleApi(request, env, url) {
     if (body.notify_time !== undefined && !normalizeNotifyTime(body.notify_time)) {
       return fail("推送时间请填整 5 分钟，如 09:00、20:30");
     }
-    // 通知设置用 CAS 保存，冲突时重读合并。
     for (let attempt = 0; attempt < 3; attempt++) {
       const { config: current, raw } = await getNotifyConfig(env);
       const next = { ...current, channel };

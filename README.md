@@ -1,8 +1,5 @@
 # Billory · 订阅助手
 
-[![CI](https://github.com/axcsz/billory/actions/workflows/ci.yml/badge.svg)](https://github.com/axcsz/billory/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/axcsz/billory)](LICENSE)
-
 Billory 用来记录个人 app 和软件会员，统计支出，并在到期前发送提醒。每位用户部署到自己的 Cloudflare 账号，数据保存在自己的 D1 数据库中。
 
 ## 功能
@@ -51,8 +48,8 @@ Fork 本仓库，并在 Fork 的 Actions 页面启用工作流；也可以把代
 可选配置：
 
 - `CUSTOM_DOMAIN`：要绑定的子域名或裸域名，如 `sub.example.com`，不要带 `https://`。可放在 Variables 或 Secrets 中。不填则使用 `workers.dev` 地址。域名要先托管在同一个 Cloudflare 账号里。
-- `D1_DATABASE_NAME`：自定义 D1 数据库名。只能在第一次部署前设置；已有数据后改名会切换到另一个数据库。
-- `NOTIFY_ENCRYPTION_KEY`：自备提醒配置加密钥匙，值用随机字符串，如 `openssl rand -base64 32` 生成。不填时，工作流会在第一次部署时自动生成并写入 Worker Secret。
+- `D1_DATABASE_NAME`：自定义 D1 数据库名，放在 Variables 里。只能在第一次部署前设置；已有数据后改名会切换到另一个数据库。
+- `NOTIFY_ENCRYPTION_KEY`：自备提醒配置加密钥匙，放在 Secrets 里，值用随机字符串，如 `openssl rand -base64 32` 生成。不填时，工作流会在第一次部署时自动生成并写入 Worker Secret。
 
 > 不要删除或更换 Worker 上的 `NOTIFY_ENCRYPTION_KEY`，否则已加密的提醒配置无法读取。确需恢复时应写回原钥匙，或重新填写提醒设置。
 
@@ -74,7 +71,7 @@ https://subscription-manager.<你的子域>.workers.dev
 
 ## 更新
 
-代码推到 `main` 后自动部署；只改 Markdown、`LICENSE` 或 Dependabot 配置时不部署。Fork 的仓库可以在 GitHub 点 **Sync fork** 同步上游，包含代码改动时会自动部署新版。
+只改 Markdown、`LICENSE` 或 Dependabot 配置时不部署。Fork 的仓库可以在 GitHub 点 **Sync fork** 同步上游，包含代码改动时会自动部署新版。
 
 更新前先在设置里导出一份备份。数据库结构迁移只能向前，不能自动回退。新版有问题时，可以在 Cloudflare 控制台的 Workers 页面回滚到上一版本，也可以在本地运行：
 
@@ -121,6 +118,6 @@ DELETE FROM sessions;
 
 ### 备份里有什么
 
-导出的 JSON 包含未删除的订阅，不包含登录密码和提醒渠道密钥。换 Cloudflare 账号或重新部署时，用「导入备份」恢复。备份文件里有你的订阅记录，不要随便发给别人。
+换 Cloudflare 账号或重新部署时，用「导入备份」恢复。备份文件里有你的订阅记录，不要随便发给别人。
 
 安全说明见 [SECURITY.md](SECURITY.md)，许可为 [MIT](LICENSE)。

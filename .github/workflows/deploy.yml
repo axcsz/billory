@@ -15,7 +15,6 @@ permissions:
 
 concurrency:
   group: deploy-cloudflare
-  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -64,7 +63,6 @@ jobs:
           CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}
         run: node scripts/apply-custom-domain.mjs
 
-      # Worker 自动建表和迁移，无需单独初始化
       - name: 部署 Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -90,7 +88,6 @@ jobs:
             echo "已自动生成并写入加密钥匙（提醒配置将在下次读取时自动加密）"
           fi
 
-      # 冒烟失败则部署失败
       - name: 部署后冒烟验证
         env:
           CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}

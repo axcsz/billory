@@ -895,14 +895,15 @@ test("属性·添加表单名字分类一排、更多信息不折叠", async () 
   assert.ok(css.includes("#editDialog .dialog-actions.sticky"), "手机端取消/保存不吸底");
 });
 
-test("属性·改密码要确认新密码，设置保存吸底", async () => {
+test("属性·改密码要确认新密码，设置保存不悬浮、渠道时间一排", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.ok(html.includes('id="sNewPasswordConfirm"'), "要有确认新密码框");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(app.includes('$("sNewPassword").value !== $("sNewPasswordConfirm").value'), "两次不一致不许改");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {\n  position:sticky;"), "设置保存吸底常驻可见");
+  assert.ok(!css.includes("#settingsDialog .dialog-actions.sticky"), "设置保存不悬浮");
+  assert.ok(html.includes('class="notify-row"') && css.includes(".notify-row { display:grid; grid-template-columns:1fr 1fr;"), "通知渠道和通知时间一排");
 });
 
 test("属性·表单框框统一 48 高、两列等宽对齐", async () => {
@@ -938,20 +939,20 @@ test("属性·分类支出跟随所选币种不混币种", async () => {
   assert.ok(app.includes("normalizeCurrency(s.currency) !== selectedCurrency"));
 });
 
-test("属性·时长选择最长 1 年、各币种汇总有才显示", async () => {
+test("属性·时长选择最长 1 年、币种下拉多币种才显示", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const cycle = html.slice(html.indexOf('id="fCycle"'), html.indexOf("</select>", html.indexOf('id="fCycle"')));
   assert.ok(cycle.includes('value="12"'), "有 1 年选项");
   assert.ok(!/value="(24|36|48|60)"/.test(cycle), "没有超过 1 年的选项");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  assert.ok(app.includes("pickerEl.hidden = allCurrencies.length < 2"), "单币种不显示币种下拉");
+  assert.ok(app.includes('$("currencyPicker").hidden = allCurrencies.length < 2'), "单币种不显示币种下拉");
 });
 
 test("属性·电脑端内容放宽但不拉满屏", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes("max-width: 1120px"), "桌面最宽 1120 (验收第5条放宽留白)");
+  assert.ok(css.includes("max-width: 1120px"), "桌面最宽 1120");
   assert.ok(!css.includes("max-width: 1160px") && !css.includes("max-width: 1220px"), "不再拉到 1160/1220");
 });
 
@@ -986,8 +987,8 @@ test("属性·首页近期到期续费不依赖列表筛选、分类精确筛选
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(app.includes('" is-empty"') && css.includes(".cadence-bar.is-empty"), "空柱条不用 empty 类名，避免撞上空状态卡片的内边距");
   assert.ok(css.includes(".avatar-img {") && css.includes("position:absolute; inset:0"), "真实图标绝对定位盖住首字，不被挤裁切");
-  assert.ok(html.includes('id="attentionBanner"') && app.includes("项订阅已过期，请及时确认是否续费或停订"), "有过期订阅时首页出红色横幅");
-  assert.ok(css.includes(".attention-banner[hidden] { display:none; }"), "没过期时横幅真隐藏");
+  assert.ok(html.includes('id="attentionBanner"') && app.includes("项订阅已过期"), "有过期订阅时首页出红色横幅");
+  assert.ok(css.includes("[hidden] { display: none !important; }"), "没过期时横幅真隐藏");
   assert.ok(html.includes('data-view-mode="table"') && html.includes('data-view-mode="card"'), "订阅页有表格/卡片切换");
   assert.ok(app.includes("sm-view-mode") && app.includes("renderTable"), "表格/卡片选择记住并渲染表格");
   assert.ok(html.includes('data-page="calendar"') && html.includes('id="calendarView"'), "导航有日历页");
@@ -1020,37 +1021,35 @@ test("属性·月均容差只容多出来的天数", () => {
   assert.ok(periodMonths("2026-03-01", "2026-03-29") < 1);
 });
 
-test("属性·桌面验收 8 条修复不回退", async () => {
+test("属性·桌面版式修复不回退", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  // 1 表格长名称截断、操作列吸右，不横向溢出截断按钮
+  // 表格长名称截断、操作列吸右，不横向溢出截断按钮
   assert.ok(css.includes("table-layout:fixed"), "表格固定布局按列宽分配");
   assert.ok(css.includes(".subs-table .cell-title") && css.includes("text-overflow:ellipsis"), "长名称省略号截断");
   assert.ok(css.includes("position:sticky; right:0"), "操作列吸右");
   assert.ok(app.includes("<colgroup>"), "表格有列宽定义");
-  // 2 搜索框只留一个清除钮
+  // 搜索框只留一个清除钮
   assert.ok(css.includes("::-webkit-search-cancel-button"), "隐藏原生搜索清除钮");
-  // 3 抽屉成对等宽、取消有描边、复选框放大
+  // 抽屉成对等宽、取消有描边、复选框放大
   assert.ok(css.includes(".name-category-row { display:grid; grid-template-columns:1fr 1fr;"), "名字分类等宽");
   assert.ok(css.includes(".price-row { display:grid; grid-template-columns:1fr 1fr;"), "币种价格等宽");
   assert.ok(html.includes('class="btn" type="button" id="editCancel"'), "取消按钮有描边");
   assert.ok(css.includes("label.check input { width:20px; height:20px;"), "复选框放大");
-  // 4 设置保存吸底且文案与改密码区分
-  assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {"), "设置保存吸底");
-  assert.ok(html.includes("保存通知设置"), "保存文案点明通知设置");
-  // 5 桌面顶栏不重复品牌、内容放宽、指示条内缩
+  assert.ok(html.includes(">保存设置</button>"), "保存按钮文案");
+  // 桌面顶栏不重复品牌、内容放宽、指示条内缩
   assert.ok(css.includes("max-width: 1120px"), "桌面内容放宽到 1120");
   assert.ok(css.includes("body.has-app .brand { display:none; }"), "桌面登录后顶栏不重复品牌");
   assert.ok(css.includes("left:6px; top:50%;"), "侧栏指示条内缩");
-  // 6 卡片按钮统一、头像取首个有效字符
+  // 卡片按钮统一、头像取首个有效字符
   assert.ok(css.includes(".item-actions .btn { min-height:40px;"), "卡片按钮统一高度");
   assert.ok(app.includes("\\p{L}\\p{N}"), "头像跳过括号等符号取首个有效字符");
-  // 7 筛选空状态恢复全部且重置搜索/筛选/分类
+  // 筛选空状态恢复全部且重置搜索/筛选/分类
   assert.ok(app.includes("恢复全部"), "筛选空状态有恢复全部");
   assert.ok(app.includes('$("searchInput").value = ""; setFilter("all"); categoryFilter = "";'), "恢复全部联动重置");
-  // 8 日历箭头加大、空月降行高
+  // 日历箭头加大、空月降行高
   assert.ok(css.includes(".cal-nav-btn { min-height:42px;"), "月份箭头加大");
   assert.ok(css.includes(".cal-grid.is-empty-month .cal-cell { min-height:62px; }"), "空月降行高");
   assert.ok(app.includes("is-empty-month"), "空月状态由渲染标记");
@@ -1060,10 +1059,10 @@ test("属性·占位符省略号统一、分类与搜索状态可叠加", async 
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  // N1 用户可见占位符统一中文省略号，不用三个英文句点
+  // 占位符统一中文省略号，不用三个英文句点
   assert.ok(html.includes('placeholder="如爱奇艺、iCloud…"'), "名称占位符用中文省略号");
   assert.ok(!/placeholder="[^"]*\.\.\."/.test(html), "占位符不用三个英文句点");
-  // N2 搜索输入与清除搜索不清除分类，分类可与搜索叠加
+  // 搜索输入与清除搜索不清除分类，分类可与搜索叠加
   const searchInput = app.slice(app.indexOf('$("searchInput").addEventListener("input"'), app.indexOf('$("searchInput").addEventListener("compositionend"'));
   assert.ok(!searchInput.includes('categoryFilter = ""'), "搜索输入保留分类");
   const searchClear = app.slice(app.indexOf('$("searchClear").addEventListener("click"'), app.indexOf('$("sortNote").addEventListener("click"'));

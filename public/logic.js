@@ -72,7 +72,6 @@ export function categorySelection(category, categories) {
   return { select: "__custom__", custom: cat };
 }
 
-// 判断到期日是否为手改值。
 export function isExpiryManual(sub) {
   if (!sub || sub.type === "buyout" || !sub.expiry_date) return false;
   // 开始日加整周期、含月末锚点版，都算自动到期日。
@@ -115,7 +114,6 @@ export function periodMonths(start, expiry) {
   if (whole >= 1 && diffDays(anchor, expiry) <= 3) return whole;
   return whole + diffDays(anchor, expiry) / diffDays(anchor, next);
 }
-// 价格后缀按实际跨度显示。
 export function periodLabel(sub) {
   if (!sub || !sub.expiry_date) return cycleLabel(sub?.cycle_months);
   if (!isExpiryManual(sub)) return cycleLabel(sub.cycle_months);

@@ -1,6 +1,6 @@
 # 安全说明
 
-Billory 是单人自部署工具，数据只在部署者自己的 Cloudflare 账号里。
+Billory 是单人自部署工具，订阅数据存在部署者自己的 Cloudflare 账号里；取图标时会把订阅名或域名发给外部服务，见下面图标一条。
 
 - **登录**：密码用 PBKDF2（10 万次迭代）哈希存储；会话令牌在库里只存 SHA-256。Cookie 为 HttpOnly + SameSite=Lax，HTTPS 下带 `__Host-` 前缀防兄弟子域名覆盖。登录与改密码都有 15 分钟 10 次的尝试限速，IPv6 按 /64 网段计。
 - **提醒渠道密钥**：通过 GitHub Actions 部署时，工作流会生成 `NOTIFY_ENCRYPTION_KEY` 并写入 Worker Secret，提醒配置随后用 AES-GCM 加密存入 D1。不要删除或更换这把钥匙，否则已加密配置无法读取；确需恢复时应写回原钥匙，或重新填写提醒设置。本地或手动部署若没配钥匙，提醒配置会明文保存。

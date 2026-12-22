@@ -32,6 +32,5 @@ jobs:
       - name: 语法检查 + 运行测试
         run: npm run check
 
-      # PR 阶段验证 Wrangler 配置与打包
       - name: 验证 Worker 打包
         run: npx --no-install wrangler deploy --dry-run
