@@ -8,6 +8,9 @@ on:
       - "**.md"
       - "LICENSE"
       - ".github/dependabot.yml"
+      - "test/**"
+      - ".github/workflows/ci.yml"
+      - ".gitignore"
   workflow_dispatch:
 
 permissions:
@@ -18,6 +21,8 @@ concurrency:
 
 jobs:
   deploy:
+    # 手动部署也只许 main，未合并分支不能直达生产
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     # Cloudflare 密钥只注入需要的步骤，避免依赖安装脚本读取
@@ -30,7 +35,7 @@ jobs:
       - name: 安装 Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
 
       - name: 检查 Secrets 是否配置
         env:
@@ -63,6 +68,25 @@ jobs:
           CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN || secrets.CUSTOM_DOMAIN }}
         run: node scripts/apply-custom-domain.mjs
 
+      # 部署前记下当前版本，写钥匙或冒烟失败时自动回滚到这一版；首次部署没有上一版则跳过
+      - name: 记录上一版本
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if npx --no-install wrangler deployments list --json > /tmp/deployments.json 2>/tmp/deployments.err; then
+            PREV_VERSION_ID=$(node -e 'const fs=require("fs");try{const d=JSON.parse(fs.readFileSync("/tmp/deployments.json","utf8"));const list=Array.isArray(d)?d:(d.deployments||[]);console.log(list[0]?.versions?.[0]?.version_id||"")}catch{console.log("")}')
+          else
+            echo "查不到上一版本（首次部署或接口异常），失败时不自动回滚"
+            PREV_VERSION_ID=""
+          fi
+          echo "PREV_VERSION_ID=$PREV_VERSION_ID" >> "$GITHUB_ENV"
+          echo "上一版本：${PREV_VERSION_ID:-无}"
+
+      # 版本标记随静态资源一起部署，冒烟时核对线上跑的确实是本次 commit
+      - name: 生成版本标记
+        run: printf '%s' "$GITHUB_SHA" > public/version.txt
+
       - name: 部署 Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -70,6 +94,7 @@ jobs:
         run: |
           set -o pipefail
           npx --no-install wrangler deploy 2>&1 | tee /tmp/deploy.log
+          echo "DEPLOYED=true" >> "$GITHUB_ENV"
 
       # 写入通知配置加密钥匙；已有钥匙不覆盖，以免已加密配置无法读取
       - name: 写入通知密钥加密钥匙
@@ -99,17 +124,30 @@ jobs:
         run: |
           if [ -n "$CUSTOM_DOMAIN" ]; then
             DOMAIN=$(printf '%s' "$CUSTOM_DOMAIN" | sed -E 's#^https?://##; s#/.*$##')
-            URL="https://$DOMAIN/api/status"
+            BASE="https://$DOMAIN"
           else
-            URL=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1)/api/status
+            BASE=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1)
           fi
-          echo "冒烟检查 $URL"
-          for i in 1 2 3 4 5; do
-            if curl -fsS --max-time 15 "$URL" | grep -q '"initialized"'; then
-              echo "冒烟通过"
+          echo "冒烟检查 $BASE（期望版本 $GITHUB_SHA）"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS --max-time 15 "$BASE/" > /dev/null \
+              && [ "$(curl -fsS --max-time 15 "$BASE/version.txt")" = "$GITHUB_SHA" ] \
+              && curl -fsS --max-time 15 "$BASE/api/status" | grep -q '"initialized"'; then
+              echo "冒烟通过（第 $attempt 次）：首页 200、版本标记一致、状态接口正常"
               exit 0
             fi
+            echo "第 $attempt 次冒烟未通过，5 秒后重试"
             sleep 5
           done
-          echo "::error::部署后冒烟失败：$URL 没返回预期内容，请看 Cloudflare 控制台 Workers Logs，或用 npx wrangler rollback 回滚"
+          echo "::error::部署后冒烟失败：$BASE 首页、版本标记或状态接口不对，将自动回滚上一版"
           exit 1
+
+      # 新版已上线但写钥匙或冒烟失败时，回滚到部署前记录的版本；没有上一版（首次部署）跳过
+      - name: 失败自动回滚上一版
+        if: failure() && env.DEPLOYED == 'true' && env.PREV_VERSION_ID != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          echo "回滚到上一版本 $PREV_VERSION_ID"
+          npx --no-install wrangler rollback "$PREV_VERSION_ID" --yes --message "部署后验证失败，自动回滚"

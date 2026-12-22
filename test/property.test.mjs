@@ -1,7 +1,6 @@
-// 属性测试：固定种子随机输入，失败可复现
+// 属性测试：种子默认固定、可用 PROPERTY_SEED 覆盖，失败时打印种子可复现
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import worker, {
   addMonths, diffDays, formatDate, formatPrice, hashPassword, isNotifyTimeDue,
   normalizeCurrency, normalizeIconDomain, normalizeNotifyTime, parseDate,
@@ -9,6 +8,15 @@ import worker, {
   resetSchemaCacheForTests, runReminders, sendNotification, todayInTimezone, validateSubscription,
   verifyPassword,
 } from "../src/index.js";
+
+// 切片断言先验标记：起止标记缺失或顺序反了直接失败，不许切片为空恒真通过。
+function sliceBetween(text, startMark, endMark, label) {
+  const start = text.indexOf(startMark);
+  const end = text.indexOf(endMark, start + startMark.length);
+  assert.ok(start >= 0, `${label}：找不到起始标记 ${startMark}`);
+  assert.ok(end > start, `${label}：找不到结束标记 ${endMark} 或顺序不对`);
+  return text.slice(start, end);
+}
 
 // 固定种子随机工具
 function rng(seed) {
@@ -20,7 +28,9 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const rand = rng(20261214);
+const SEED = Number(process.env.PROPERTY_SEED) || 20261214;
+process.on("exit", (code) => { if (code) console.error(`属性测试失败，种子 PROPERTY_SEED=${SEED}`); });
+const rand = rng(SEED);
 const int = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const chance = (p) => rand() < p;
@@ -34,11 +44,6 @@ function randomDate() {
   const y = int(2020, 2032), m = int(1, 12);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${y}-${pad(m)}-${pad(int(1, last))}`;
-}
-function addDaysStr(dateStr, n) {
-  const d = new Date(`${dateStr}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 const NAMES = ["爱奇艺", "QQ音乐", "Netflix", "iCloud+", "哔哩哔哩", "ChatGPT", "微信", "WPS", "夸克", "Spotify"];
 function randomValidSub(today = "2026-12-14") {
@@ -314,53 +319,8 @@ test("属性·推送时间只认整 5 分钟，窗口恒为到点后 60 分钟",
   }
 });
 
-// 接口测试与 D1 语句计数
-class FakeD1 {
-  constructor() { this.db = new DatabaseSync(":memory:"); this.rounds = 0; }
-  prepare(sql) {
-    const db = this.db, self = this;
-    let params = [];
-    const stmt = {
-      bind(...p) { params = p; return stmt; },
-      async first() { self.rounds++; const row = db.prepare(sql).get(...params); return row ? { ...row } : null; },
-      async all() { self.rounds++; return { results: db.prepare(sql).all(...params).map((r) => ({ ...r })) }; },
-      async run() {
-        if (/^\s*SELECT/i.test(sql) || /RETURNING/i.test(sql)) {
-          const rows = db.prepare(sql).all(...params).map((r) => ({ ...r }));
-          return { results: rows, meta: { changes: rows.length, last_row_id: 0 } };
-        }
-        const info = db.prepare(sql).run(...params);
-        return { results: [], meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
-      },
-    };
-    return stmt;
-  }
-  async batch(stmts) { this.rounds++; const out = []; for (const s of stmts) out.push(await s.run()); return out; }
-}
-function makeEnv() {
-  resetSchemaCacheForTests(); // 新假数据库要重新建表
-  return { DB: new FakeD1(), TIMEZONE: "Asia/Shanghai", ASSETS: { fetch: async () => new Response("ok") } };
-}
-async function call(env, path, { method = "GET", body, cookie, headers = {}, rawBody } = {}) {
-  const res = await worker.fetch(new Request(`http://localhost${path}`, {
-    method,
-    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...headers },
-    body: rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body),
-  }), env);
-  const data = await res.clone().json().catch(() => ({}));
-  const setCookie = res.headers.get("set-cookie") || "";
-  return { status: res.status, data, headers: res.headers, cookie: setCookie.split(";")[0] || cookie };
-}
-async function setupEnv() {
-  const env = makeEnv();
-  const { cookie } = await call(env, "/api/setup", { method: "POST", body: { password: "secret123" } });
-  return { env, cookie };
-}
-function mockFetch(handler) {
-  const original = globalThis.fetch;
-  globalThis.fetch = handler;
-  return () => { globalThis.fetch = original; };
-}
+// 接口测试与 D1 语句计数（harness 见 helpers.mjs）
+import { addDaysStr, call, fixedNow, makeEnv, mockFetch, setupEnv } from "./helpers.mjs";
 
 test("属性·导入计数恒守恒、重复导入不翻倍、同键多条不丢（去重误杀/翻倍）", async () => {
   const today = todayInTimezone();
@@ -617,11 +577,11 @@ test("属性·提醒分片每片不超渠道上限且每条恰好送达一次，
     return Response.json({ errcode: 0 });
   });
   try {
-    const first = await runReminders(env);
+    const first = await runReminders(env, { now: fixedNow(today) });
     assert.equal(first.ok, false);
-    const second = await runReminders(env);
+    const second = await runReminders(env, { now: fixedNow(today) });
     assert.equal(second.ok, true);
-    const third = await runReminders(env);
+    const third = await runReminders(env, { now: fixedNow(today) });
     assert.equal(third.sent, 0);
   } finally { restore(); }
   for (const content of sent) assert.ok(new TextEncoder().encode(content).length <= 2048);
@@ -655,19 +615,19 @@ test("属性·老库币种符号迁移为代码，迁移后冷请求只查一次
   assert.equal(stored.currency, "CNY");
 });
 
-test("速度预算·热请求 D1 往返不超标（首页列表/增删改/登录）", async () => {
+test("速度预算·热请求 D1 语句数不超标（首页列表/增删改/登录）", async () => {
   const today = todayInTimezone();
   const { env, cookie } = await setupEnv();
   const created = (await call(env, "/api/subscriptions", {
     method: "POST", cookie, body: { name: "测速", start_date: today, expiry_date: addDaysStr(today, 30), price: 10 },
   })).data.subscription;
   const measure = async (fn) => { env.DB.rounds = 0; await fn(); return env.DB.rounds; };
-  // rounds 按语句数计，不等于 D1 往返次数
+  // rounds 按实际语句数计（batch 内逐条计），不等于 D1 往返次数
   assert.ok(await measure(() => call(env, "/api/subscriptions", { cookie })) <= 2, "列表");
   assert.ok(await measure(() => call(env, "/api/status", { cookie })) <= 2, "状态");
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "PUT", cookie, body: { notes: "x" } })) <= 3, "编辑");
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}/renew`, { method: "POST", cookie, body: {} })) <= 3, "续费");
-  assert.ok(await measure(() => call(env, "/api/login", { method: "POST", body: { password: "wrong" } })) <= 1, "登录失败");
+  assert.ok(await measure(() => call(env, "/api/login", { method: "POST", body: { password: "wrong" } })) <= 6, "登录失败");
   assert.ok(await measure(() => call(env, `/api/subscriptions/${created.id}`, { method: "DELETE", cookie })) <= 2, "删除");
 });
 
@@ -835,9 +795,9 @@ test("属性·提醒占位崩溃回收：未确认占位超15分钟重发，已�
   let sent = 0;
   const restore = mockFetch(async () => { sent++; return new Response("{}", { status: 200 }); });
   try {
-    const first = await runReminders(env);
+    const first = await runReminders(env, { now: fixedNow(today) });
     assert.equal(first.sent, 1);
-    const second = await runReminders(env);
+    const second = await runReminders(env, { now: fixedNow(today) });
     assert.equal(second.sent, 0);
     assert.equal(sent, 1);
   } finally { restore(); }
@@ -887,7 +847,7 @@ test("属性·启用加密后明文配置读到即自动加密，内容不变", 
 test("属性·支出趋势跟随所选币种，不锁死主币种", async () => {
   const { readFileSync } = await import("node:fs");
   const appJs = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
-  const trendBlock = appJs.slice(appJs.indexOf("const now = new Date();"), appJs.indexOf("const total = allCats.reduce"));
+  const trendBlock = sliceBetween(appJs, "const now = new Date();", "const total = allCats.reduce", "趋势块");
   assert.ok(trendBlock.includes("!== selectedCurrency"));
   assert.ok(!trendBlock.includes("primary"), "趋势计算不许再引用主币种");
   assert.ok(appJs.includes("近 6 个月每月支出（${selectedLabel}）"), "趋势副标题要标所选币种");
@@ -905,7 +865,9 @@ test("属性·编辑/停订/删除直接在卡片上，不藏更多菜单", asyn
 test("属性·登录框不拦老短密码，8位只管新设", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  const authInput = html.match(/<input[^>]*id="authPassword"[^>]*>/)[0];
+  const authMatch = html.match(/<input[^>]*id="authPassword"[^>]*>/);
+  assert.ok(authMatch, "找不到登录密码框");
+  const authInput = authMatch[0];
   assert.ok(!authInput.includes("minlength"), "登录密码框写死 minlength 会锁死 6 位老密码");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(app.includes('$("authPassword").minLength = initialized ? 0 : 8'));
@@ -970,7 +932,7 @@ test("属性·分类支出跟随所选币种不混币种", async () => {
 test("属性·时长选择最长 1 年、币种下拉多币种才显示", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
-  const cycle = html.slice(html.indexOf('id="fCycle"'), html.indexOf("</select>", html.indexOf('id="fCycle"')));
+  const cycle = sliceBetween(html, 'id="fCycle"', "</select>", "时长下拉");
   assert.ok(cycle.includes('value="12"'), "有 1 年选项");
   assert.ok(!/value="(24|36|48|60)"/.test(cycle), "没有超过 1 年的选项");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
@@ -1010,7 +972,7 @@ test("属性·首页近期到期续费不依赖列表筛选、分类精确筛选
   assert.ok(html.includes('id="upcomingCard"') && html.includes('id="cadenceWrap"'), "首页有近期到期与扣费节奏");
   assert.ok(app.includes("async function renewSub(sub)"), "续费逻辑共用一份");
   assert.ok(!app.includes("listBtn.click()"), "首页续费不借道可能被筛选掉的列表按钮");
-  assert.ok(app.includes('(s.category || "未分类") !== categoryFilter'), "分类按精确值筛，未分类对应空分类");
+  assert.ok(app.includes("matchesFilters(s, { filter, categoryFilter, keyword })"), "列表筛选走 logic.js 纯函数");
   assert.ok(app.includes("categoryFilter = row.dataset.catJump"), "点分类条走分类筛选不塞搜索框");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(app.includes('" is-empty"') && css.includes(".cadence-bar.is-empty"), "空柱条不用 empty 类名，避免撞上空状态卡片的内边距");
@@ -1091,18 +1053,17 @@ test("属性·占位符省略号统一、分类与搜索状态可叠加", async 
   assert.ok(html.includes('placeholder="如爱奇艺、iCloud…"'), "名称占位符用中文省略号");
   assert.ok(!/placeholder="[^"]*\.\.\."/.test(html), "占位符不用三个英文句点");
   // 搜索输入与清除搜索不清除分类，分类可与搜索叠加
-  const searchInput = app.slice(app.indexOf('$("searchInput").addEventListener("input"'), app.indexOf('$("searchInput").addEventListener("compositionend"'));
+  const searchInput = sliceBetween(app, '$("searchInput").addEventListener("input"', '$("searchInput").addEventListener("compositionend"', "搜索输入处理");
   assert.ok(!searchInput.includes('categoryFilter = ""'), "搜索输入保留分类");
-  const searchClear = app.slice(app.indexOf('$("searchClear").addEventListener("click"'), app.indexOf('$("sortNote").addEventListener("click"'));
+  const searchClear = sliceBetween(app, '$("searchClear").addEventListener("click"', '$("sortNote").addEventListener("click"', "清除搜索处理");
   assert.ok(!searchClear.includes('categoryFilter = ""'), "清除搜索只清搜索、保留分类");
   // 状态筛选切换保留分类
-  const filterTabs = app.slice(app.indexOf('$("filterTabs").addEventListener("click"'), app.indexOf('$("emptyHint").addEventListener("click"'));
+  const filterTabs = sliceBetween(app, '$("filterTabs").addEventListener("click"', '$("emptyHint").addEventListener("click"', "状态筛选处理");
   assert.ok(!filterTabs.includes('categoryFilter = ""'), "状态筛选保留分类");
   // 既有联动不改坏：概览分类跳订阅页设分类、恢复全部清三者、URL 同步带分类
   assert.ok(app.includes("categoryFilter = row.dataset.catJump"), "概览分类跳订阅页仍设分类");
   assert.ok(app.includes('$("searchInput").value = ""; setFilter("all"); categoryFilter = "";'), "恢复全部清搜索筛选分类");
   assert.ok(app.includes('params.set("category", categoryFilter)'), "URL 同步保留分类参数");
   // 列表过滤三者同时生效（叠加而非互斥）
-  assert.ok(app.includes('(s.category || "未分类") !== categoryFilter'), "分类过滤生效");
-  assert.ok(app.includes('filter === "soon"') && app.includes("includes(keyword)"), "状态与搜索过滤同时生效");
+  assert.ok(app.includes("matchesFilters(s, { filter, categoryFilter, keyword })"), "分类、状态、搜索三者叠加过滤");
 });

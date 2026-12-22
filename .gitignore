@@ -7,3 +7,5 @@ node_modules/
 .env.*
 !.env.example
 *.log
+# 部署时由 CI 生成的版本标记
+public/version.txt

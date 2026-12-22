@@ -24,7 +24,7 @@ Billory 用来记录个人 app 和软件会员，统计支出，并在到期前�
 1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，打开右上角头像菜单，进入 **My Profile → API Tokens**。
 2. 点 **Create Token → Create Custom Token**。
 3. 添加三条 Account 级别权限：**Workers Scripts：Edit**、**D1：Edit**、**Account Settings：Read**。
-4. Account Resources 选择 **Include → 你的账号**，并给 Token 设置过期时间。
+4. Account Resources 选择 **Include → 你的账号**，并给 Token 设置过期时间。记下到期日提前续期：在控制台重新生成 Token 后更新 GitHub Secret 里的 `CLOUDFLARE_API_TOKEN`。Token 过期只会让部署失败，线上站点照常运行，别等急需部署时才发现。
 5. 创建后复制 Token。它只显示一次。
 6. 回到 **Workers & Pages** 页面，复制右侧的 Account ID。
 
@@ -47,7 +47,7 @@ Fork 本仓库，并在 Fork 的 Actions 页面启用工作流；也可以把代
 
 可选配置：
 
-- `CUSTOM_DOMAIN`：要绑定的子域名或裸域名，如 `sub.example.com`，不要带 `https://`。可放在 Variables 或 Secrets 中。不填则使用 `workers.dev` 地址。域名要先托管在同一个 Cloudflare 账号里。
+- `CUSTOM_DOMAIN`：要绑定的子域名或裸域名，如 `sub.example.com`，不要带 `https://`。可放在 Variables 或 Secrets 中。不填则使用 `workers.dev` 地址；填了之后部署会关闭 `workers.dev` 入口，只能通过自定义域名访问。域名要先托管在同一个 Cloudflare 账号里。
 - `D1_DATABASE_NAME`：自定义 D1 数据库名，放在 Variables 里。只能在第一次部署前设置；已有数据后改名会切换到另一个数据库。
 - `NOTIFY_ENCRYPTION_KEY`：自备提醒配置加密钥匙，放在 Secrets 里，值用随机字符串，如 `openssl rand -base64 32` 生成。不填时，工作流会在第一次部署时自动生成并写入 Worker Secret。
 
@@ -55,7 +55,7 @@ Fork 本仓库，并在 Fork 的 Actions 页面启用工作流；也可以把代
 
 ### 4. 开始部署
 
-向 `main` 分支推送代码，或打开 **Actions → Deploy to Cloudflare → Run workflow** 手动运行。
+向 `main` 分支推送代码，或打开 **Actions → Deploy to Cloudflare → Run workflow** 手动运行（手动部署也只允许 `main` 分支）。
 
 工作流会运行测试、创建或复用 D1、部署 Worker，并写入通知加密钥匙。部署日志末尾会显示访问地址。没绑域名时，地址通常是：
 
@@ -71,17 +71,19 @@ https://subscription-manager.<你的子域>.workers.dev
 
 ## 更新
 
-只改 Markdown、`LICENSE` 或 Dependabot 配置时不部署。Fork 的仓库可以在 GitHub 点 **Sync fork** 同步上游，包含代码改动时会自动部署新版。
+只改 Markdown、`LICENSE`、Dependabot 配置、测试或 CI 工作流时不部署。Fork 的仓库可以在 GitHub 点 **Sync fork** 同步上游，包含代码改动时会自动部署新版。
 
-更新前先在设置里导出一份备份。数据库结构迁移只能向前，不能自动回退。新版有问题时，可以在 Cloudflare 控制台的 Workers 页面回滚到上一版本，也可以在本地运行：
+更新前先在设置里导出一份备份。数据库结构迁移只能向前，不能自动回退。
 
-```bash
-npx wrangler rollback
-```
+部署后工作流会冒烟检查首页、版本标记和状态接口；写加密钥匙或冒烟失败时，会自动回滚到部署前的上一版（首次部署没有上一版则不回滚）。也可以在 Cloudflare 控制台的 Workers 页面手动回滚，或在本地运行 `npx wrangler rollback`（本地需要先装好依赖并登录 Cloudflare）。
+
+回滚只回 Worker 代码版本，不回滚这些：D1 里的数据和已执行的数据库结构迁移、Worker Secret（包括 `NOTIFY_ENCRYPTION_KEY`）、自定义域名绑定。也就是说新版若改了表结构，回滚后旧代码要能读新结构；拿不准时先导出备份再更新。
+
+取消自定义域名：删掉 `CUSTOM_DOMAIN` 配置再部署，只会重新打开 `workers.dev` 入口，不会自动解绑域名。还要到 Cloudflare 控制台的 Workers 设置里删掉这个 Worker 的自定义域名（Custom Domains），域名才真正解绑。
 
 ## 本地开发
 
-需要 Node.js 22 或更高版本。
+需要 Node.js 22.19 或更高版本。
 
 ```bash
 npm ci

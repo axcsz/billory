@@ -6,7 +6,7 @@
   Strict-Transport-Security: max-age=31536000
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 
-# 图标、manifest 与字体文件设置缓存；app.js、style.css、fonts.css 每次重新验证
+# 图标、manifest 与字体文件设置缓存；app.js、logic.js、api.js、style.css、fonts.css、version.txt 每次重新验证
 /icon-192.png
   Cache-Control: public, max-age=2592000
 /icon-512.png
@@ -24,6 +24,12 @@
 /style.css
   Cache-Control: no-cache
 /app.js
+  Cache-Control: no-cache
+/logic.js
+  Cache-Control: no-cache
+/api.js
+  Cache-Control: no-cache
+/version.txt
   Cache-Control: no-cache
 /fonts/fonts.css
   Cache-Control: no-cache

@@ -182,19 +182,18 @@ async function fetchAppStoreIcon(name) {
       return pickAppStoreIcon(term, data.results);
     } catch { return ""; }
   })));
-  for (const iconUrl of searches) {
-    // 只接受苹果图片域名。
-    let host = "";
-    try { host = new URL(iconUrl).hostname; } catch { continue; }
-    if (!host.endsWith(".mzstatic.com")) continue;
+  // 只接受苹果图片域名；并行下载，按搜索优先级取第一个成功的，不串行等超时。
+  const iconUrls = [...new Set(searches)].filter((iconUrl) => {
+    try { return new URL(iconUrl).hostname.endsWith(".mzstatic.com"); } catch { return false; }
+  });
+  const icons = await Promise.all(iconUrls.map(async (iconUrl) => {
     try {
-      const icon = await bitmapIconResponse(await fetch(iconUrl, {
+      return await bitmapIconResponse(await fetch(iconUrl, {
         cf: { cacheTtl: 604800, cacheEverything: true }, signal: AbortSignal.timeout(4000),
       }));
-      if (icon) return icon;
-    } catch {}
-  }
-  return null;
+    } catch { return null; }
+  }));
+  return icons.find(Boolean) || null;
 }
 
 
@@ -410,14 +409,28 @@ function parseCookies(request) {
   return out;
 }
 
-// 限速键：IPv6 按 /64，IPv4 按完整地址。
+// 限速键：IPv6 按 /64，IPv4 按完整地址。压缩写法先展开补齐八组再取前四组，
+// 否则 2001:db8::1 与 2001:db8::2 会算成两个键，同一 /64 可换地址绕限速。
 function rateLimitKey(request) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  if (ip.includes(":")) {
-    const parts = ip.toLowerCase().split(":");
-    return parts.slice(0, 4).join(":") + "::/64";
+  if (!ip.includes(":")) return ip;
+  let addr = ip.toLowerCase().split("%")[0];
+  if (addr.includes(".")) {
+    // IPv4 嵌入写法（如 ::ffff:1.2.3.4）末段占两组，先换算成十六进制组。
+    const cut = addr.lastIndexOf(":");
+    const v4 = addr.slice(cut + 1).split(".").map(Number);
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return ip;
+    addr = addr.slice(0, cut + 1)
+      + ((v4[0] << 8) | v4[1]).toString(16) + ":" + ((v4[2] << 8) | v4[3]).toString(16);
   }
-  return ip;
+  const halves = addr.split("::");
+  if (halves.length > 2) return ip;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (head.length + tail.length > 8) return ip;
+  const groups = [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
 }
 
 // HTTPS 使用 __Host- 会话 Cookie，防兄弟子域名覆盖；读取兼容旧名。
@@ -644,7 +657,16 @@ async function decodeNotifyConfig(env, raw) {
 }
 
 // 读取通知配置并返回原值供 CAS；配置损坏时报错，避免停发提醒或覆盖密钥。
+// 迁移写回 CAS 失败时重读重试，最多 3 次，不无界递归。
 async function getNotifyConfig(env) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await getNotifyConfigOnce(env);
+    if (result) return result;
+  }
+  throw new Error("提醒配置刚在别处被改过，刷新后重试");
+}
+
+async function getNotifyConfigOnce(env) {
   const raw = await getSetting(env, "notify_config");
   if (!raw) return { config: { channel: "none" }, raw: null };
   let config;
@@ -661,7 +683,7 @@ async function getNotifyConfig(env) {
   if (!raw.startsWith(NOTIFY_ENC_PREFIX) && env.NOTIFY_ENCRYPTION_KEY) {
     const encoded = await encodeNotifyConfig(env, config);
     if (await setSettingCAS(env, "notify_config", raw, encoded)) return { config, raw: encoded };
-    return getNotifyConfig(env);
+    return null; // CAS 失败：外层有界重读
   }
   // 迁移旧 webhook 字段：企业微信地址改存 wecom_webhook，写回用 CAS 防覆盖。
   if (config.webhook && !config.wecom_webhook) {
@@ -672,7 +694,7 @@ async function getNotifyConfig(env) {
       delete config.webhook;
       const encoded = await encodeNotifyConfig(env, config);
       if (await setSettingCAS(env, "notify_config", raw, encoded)) return { config, raw: encoded };
-      return getNotifyConfig(env);
+      return null; // CAS 失败：外层有界重读
     }
   }
   return { config, raw };
@@ -718,7 +740,7 @@ async function sendNotificationInner(config, title, body) {
     });
   } else if (channel === "telegram") {
     if (!config.bot_token || !config.chat_id) return { ok: false, error: "Telegram Bot Token 或 Chat ID 没填" };
-    res = await fetch(`https://api.telegram.org/bot${config.bot_token}/sendMessage`, {
+    res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(config.bot_token).replace(/%3A/g, ":")}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ chat_id: config.chat_id, text: `${title}\n${body}` }),
@@ -813,6 +835,8 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
       env.DB.prepare("DELETE FROM reminder_log WHERE sent = 1 AND sent_date < date(?, '-365 days')").bind(today),
       env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(now.getTime() - 15 * 60000),
       env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now.getTime()),
+      // 软删除保留 30 天供撤销恢复，过期真删，不无限期留备注等内容。
+      env.DB.prepare("DELETE FROM subscriptions WHERE deleted_at IS NOT NULL AND deleted_at < ?").bind(now.getTime() - 30 * 86400000),
     ]).catch((err) => console.error(JSON.stringify({ event: "cleanup_failed", error: err.message })));
     ({ results } = await selectSubs());
   } else {
@@ -846,7 +870,8 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
   const title = `订阅到期提醒（${due.length} 个）`;
   const limits = { wecom: 2048, telegram: 4096, bark: 4000, serverchan: 8000, pushplus: 8000, webhook: 16000 };
   const limit = limits[config.channel] || 4000;
-  const measure = config.channel === "wecom"
+  // 企业微信与 Bark 的上限按字节算（中文一字三字节），其余渠道按字符。
+  const measure = config.channel === "wecom" || config.channel === "bark"
     ? (s) => new TextEncoder().encode(s).length
     : (s) => s.length;
   const overhead = measure(`${title}（第 99/99 条）\n`);
@@ -876,14 +901,15 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
     else { failedItems.push(...part); firstError = firstError || result.error; }
   }
   if (sentItems.length) {
+    // 只动自己占的那行：超时被回收重发后，旧运行不能标记或删掉新运行的记录。
     await env.DB.batch(sentItems.map(({ sub, tier }) =>
-      env.DB.prepare("UPDATE reminder_log SET sent = 1 WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
-        .bind(sub.id, sub.expiry_date, tier)));
+      env.DB.prepare("UPDATE reminder_log SET sent = 1 WHERE subscription_id = ? AND expiry_date = ? AND days_left = ? AND claimed_at = ? AND sent = 0")
+        .bind(sub.id, sub.expiry_date, tier, now.getTime())));
   }
   if (failedItems.length) {
     await env.DB.batch(failedItems.map(({ sub, tier }) =>
-      env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ? AND expiry_date = ? AND days_left = ?")
-        .bind(sub.id, sub.expiry_date, tier)));
+      env.DB.prepare("DELETE FROM reminder_log WHERE subscription_id = ? AND expiry_date = ? AND days_left = ? AND claimed_at = ? AND sent = 0")
+        .bind(sub.id, sub.expiry_date, tier, now.getTime())));
     return {
       ok: false, sent,
       error: sent ? `${firstError}（已发送 ${sent} 个，${failedItems.length} 个没发出去，下次检查会重试）` : firstError,
@@ -893,8 +919,17 @@ export async function runReminders(env, { scheduled = false, now = new Date() } 
 }
 
 // 记录密码尝试并读取当前哈希，限制并行猜测。
+// 先只读计数：已超限直接返回不写库，免得洪泛请求反复打 D1 写；
+// 未超限才记录本次，并行猜测仍由记录后的计数拦住。
 async function recordPasswordAttempt(env, ip) {
   const since = Date.now() - 15 * 60000;
+  const [preCount, preStored] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND attempted_at > ?").bind(ip, since),
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'password_hash'"),
+  ]);
+  if (preCount.results[0].c >= 10) {
+    return { count: preCount.results[0].c + 1, stored: preStored.results[0]?.value };
+  }
   const [, , countRes, storedRes] = await env.DB.batch([
     env.DB.prepare("DELETE FROM login_attempts WHERE attempted_at <= ?").bind(since),
     env.DB.prepare("INSERT INTO login_attempts (ip, attempted_at) VALUES (?, ?)").bind(ip, Date.now()),
@@ -904,14 +939,71 @@ async function recordPasswordAttempt(env, ip) {
   return { count: countRes.results[0].c, stored: storedRes.results[0]?.value };
 }
 
+// 假 Cookie 负缓存：同一假令牌 60 秒内不再查库，免得未认证请求反复触发全表查。
+const badSessionTokens = new Map();
+
 // 并行校验登录和查数据，未登录不返回数据。
 async function authedQuery(env, request, sql) {
-  if (!sessionToken(request)) return null;
-  const [authed, { results }] = await Promise.all([
-    isAuthed(env, request),
+  const token = sessionToken(request);
+  // 会话令牌是 32 字节随机数的十六进制，格式不对的不查库。
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  const tokenHash = await sha256Hex(token);
+  const badUntil = badSessionTokens.get(tokenHash);
+  if (badUntil && badUntil > Date.now()) return null;
+  const [session, { results }] = await Promise.all([
+    env.DB.prepare("SELECT expires_at FROM sessions WHERE token = ?").bind(tokenHash).first(),
     env.DB.prepare(sql).all(),
   ]);
-  return authed ? results : null;
+  if (!session || session.expires_at <= Date.now()) {
+    if (badSessionTokens.size > 1000) badSessionTokens.clear();
+    badSessionTokens.set(tokenHash, Date.now() + 60000);
+    return null;
+  }
+  return results;
+}
+
+async function fetchIcon(url) {
+  // 图标优先取 App Store，查不到再取官网 favicon。
+  const name = String(url.searchParams.get("name") || "").trim().slice(0, 100);
+  if (name) {
+    const fromStore = await fetchAppStoreIcon(name);
+    if (fromStore) return fromStore;
+  }
+  const domain = normalizeIconDomain(url.searchParams.get("domain"));
+  if (!domain) return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
+  const bare = domain.replace(/^www\./, "");
+  const candidates = [
+    `https://${domain}/apple-touch-icon.png`,
+    `https://www.${bare}/apple-touch-icon.png`,
+    `https://${domain}/favicon.ico`,
+    `https://www.${bare}/favicon.ico`,
+    `https://icons.duckduckgo.com/ip3/${bare}.ico`,
+    `https://www.google.com/s2/favicons?domain=${bare}&sz=128`,
+  ];
+  // 并行获取候选图标并按顺序选用；重定向只允许 HTTPS 普通域名、443 端口、无凭据。
+  const fetched = await Promise.all(candidates.map(async (target) => {
+    try {
+      let current = target;
+      for (let hop = 0; hop <= 3; hop++) {
+        const resp = await fetch(current, { redirect: "manual", cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
+        if (resp.status >= 300 && resp.status < 400) {
+          const location = resp.headers.get("location");
+          if (!location || hop === 3) return null;
+          const next = new URL(location, current);
+          if (next.protocol !== "https:" || !normalizeIconDomain(next.hostname)) return null;
+          if (next.port && next.port !== "443") return null;
+          if (next.username || next.password) return null;
+          current = next.toString();
+          continue;
+        }
+        return bitmapIconResponse(resp);
+      }
+      return null;
+    } catch { return null; }
+  }));
+  const icon = fetched.find(Boolean);
+  if (icon) return icon;
+  return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
 }
 
 async function handleApi(request, env, url) {
@@ -964,7 +1056,7 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/login" && method === "POST") {
     const { password } = body;
-    if (typeof password !== "string" || password.length > 256) return fail("密码不对", 401);
+    if (typeof password !== "string" || !password || password.length > 256) return fail("密码不对", 401);
     const ip = rateLimitKey(request);
     const { count, stored } = await recordPasswordAttempt(env, ip);
     if (count > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
@@ -1020,45 +1112,28 @@ async function handleApi(request, env, url) {
   }
 
   if (path === "/api/icon" && method === "GET") {
-    // 图标优先取 App Store，查不到再取官网 favicon。
-    const name = String(url.searchParams.get("name") || "").trim().slice(0, 100);
-    if (name) {
-      const fromStore = await fetchAppStoreIcon(name);
-      if (fromStore) return fromStore;
-    }
-    const domain = normalizeIconDomain(url.searchParams.get("domain"));
-    if (!domain) return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
-    const bare = domain.replace(/^www\./, "");
-    const candidates = [
-      `https://${domain}/apple-touch-icon.png`,
-      `https://www.${bare}/apple-touch-icon.png`,
-      `https://${domain}/favicon.ico`,
-      `https://www.${bare}/favicon.ico`,
-      `https://icons.duckduckgo.com/ip3/${bare}.ico`,
-      `https://www.google.com/s2/favicons?domain=${bare}&sz=128`,
-    ];
-    // 并行获取候选图标并按顺序选用；重定向只允许 HTTPS 普通域名。
-    const fetched = await Promise.all(candidates.map(async (target) => {
+    // 响应进 Cache API：同一图标（含查不到的负结果）不重复打上游搜索。
+    const cache = typeof caches !== "undefined" ? caches.default : null;
+    const cacheKey = new Request(url.toString());
+    if (cache) {
       try {
-        let current = target;
-        for (let hop = 0; hop <= 3; hop++) {
-          const resp = await fetch(current, { redirect: "manual", cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
-          if (resp.status >= 300 && resp.status < 400) {
-            const location = resp.headers.get("location");
-            if (!location || hop === 3) return null;
-            const next = new URL(location, current);
-            if (next.protocol !== "https:" || !normalizeIconDomain(next.hostname)) return null;
-            current = next.toString();
-            continue;
-          }
-          return bitmapIconResponse(resp);
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          const resp = new Response(hit.body, hit);
+          resp.headers.set("cache-control", `private, max-age=${hit.status === 404 ? 1800 : 604800}`);
+          return resp;
         }
-        return null;
-      } catch { return null; }
-    }));
-    const icon = fetched.find(Boolean);
-    if (icon) return icon;
-    return json({ ok: false, error: "没取到图标" }, 404, { "cache-control": "private, max-age=1800" });
+      } catch {}
+    }
+    const iconResp = await fetchIcon(url);
+    if (cache) {
+      try {
+        const stored = new Response(iconResp.clone().body, iconResp);
+        stored.headers.set("cache-control", `public, max-age=${iconResp.status === 404 ? 1800 : 604800}`);
+        await cache.put(cacheKey, stored);
+      } catch {}
+    }
+    return iconResp;
   }
 
   if (path === "/api/subscriptions" && method === "POST") {
@@ -1082,14 +1157,14 @@ async function handleApi(request, env, url) {
     if (method === "DELETE" && !subMatch[2]) {
       const now = Date.now();
       const deleted = expected === null
-        ? await env.DB.prepare("UPDATE subscriptions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL RETURNING id").bind(now, id).all()
-        : await env.DB.prepare("UPDATE subscriptions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ? RETURNING id").bind(now, id, expected).all();
+        ? await env.DB.prepare("UPDATE subscriptions SET deleted_at = ?, updated_at = MAX(?, updated_at + 1) WHERE id = ? AND deleted_at IS NULL RETURNING id").bind(now, now, id).all()
+        : await env.DB.prepare("UPDATE subscriptions SET deleted_at = ?, updated_at = MAX(?, updated_at + 1) WHERE id = ? AND deleted_at IS NULL AND updated_at = ? RETURNING id").bind(now, now, id, expected).all();
       if (!deleted.results.length) return conflictOr404();
       return json({ ok: true });
     }
     if (subMatch[2] === "/restore" && method === "POST") {
       const restored = await env.DB.prepare(
-        "UPDATE subscriptions SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL RETURNING *"
+        "UPDATE subscriptions SET deleted_at = NULL, updated_at = MAX(?, updated_at + 1) WHERE id = ? AND deleted_at IS NOT NULL RETURNING *"
       ).bind(Date.now(), id).all();
       if (!restored.results.length) return fail("订阅不存在", 404);
       return json({ ok: true, subscription: presentSubscription(restored.results[0], today) });
@@ -1127,7 +1202,7 @@ async function handleApi(request, env, url) {
       }
       // 续费后 start_date 更新为本周期起点，不保留最初订阅日。
       const { results } = await env.DB.prepare(
-        `UPDATE subscriptions SET start_date = ?, expiry_date = ?, cycle_months = ?, price = ?, status = 'active', anchor_day = ?, updated_at = ?
+        `UPDATE subscriptions SET start_date = ?, expiry_date = ?, cycle_months = ?, price = ?, status = 'active', anchor_day = ?, updated_at = MAX(?, updated_at + 1)
          WHERE id = ?${expected === null ? "" : " AND updated_at = ?"} RETURNING *`)
         .bind(...[base, newExpiry, months, price, anchor, Date.now(), id, ...(expected === null ? [] : [expected])]).run();
       if (!results.length) return conflictOr404();
@@ -1154,7 +1229,7 @@ async function handleApi(request, env, url) {
       const { results } = await env.DB.prepare(
         `UPDATE subscriptions SET name = ?, category = ?, start_date = ?, expiry_date = ?, cycle_months = ?,
           price = ?, currency = ?, auto_renew = ?, status = ?, reminder_days = ?, payment_method = ?,
-          notes = ?, icon_domain = ?, type = ?, anchor_day = ?, updated_at = ?
+          notes = ?, icon_domain = ?, type = ?, anchor_day = ?, updated_at = MAX(?, updated_at + 1)
          WHERE id = ?${expected === null ? "" : " AND updated_at = ?"} RETURNING *`
       ).bind(...[value.name, value.category, value.start_date, value.expiry_date, value.cycle_months,
         value.price, value.currency, value.auto_renew, value.status, value.reminder_days,
@@ -1193,6 +1268,9 @@ async function handleApi(request, env, url) {
       }
     }
     for (const key of ["wecom_webhook", "webhook", "bark_server"]) {
+      if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
+        return fail("地址格式不对，要以 https:// 开头");
+      }
       if (typeof body[key] === "string" && body[key].trim()) {
         let u;
         try { u = new URL(body[key].trim()); } catch { return fail("地址格式不对，要以 https:// 开头"); }
@@ -1232,41 +1310,58 @@ async function handleApi(request, env, url) {
 
   if (path === "/api/password" && method === "POST") {
     const { current_password, new_password } = body;
-    if (typeof current_password !== "string" || current_password.length > 256) return fail("当前密码不对", 401);
+    if (typeof current_password !== "string" || !current_password || current_password.length > 256) return fail("当前密码不对", 401);
     if (typeof new_password !== "string" || new_password.length < 8) return fail("新密码至少 8 位");
     if (new_password.length > 256) return fail("新密码太长了，最多 256 位");
     const ip = "pw:" + rateLimitKey(request);
     const { count, stored } = await recordPasswordAttempt(env, ip);
     if (count > 10) return fail("尝试次数太多，请 15 分钟后再试", 429);
     if (!(await verifyPassword(current_password, stored))) return fail("当前密码不对", 401);
-    // 原子更新密码、删除旧会话并建立新会话。
-    const { statements, cookie } = await prepareSession(env, request);
-    await env.DB.batch([
+    // 原子更新密码、删除旧会话并建立新会话。更新带旧哈希条件（CAS）：
+    // 并发改密码只有一个成功，失败的一方不删会话、不建会话，报 409 重新登录。
+    const { cookie, tokenHash, expires } = await prepareSession(env, request);
+    const newHash = await hashPassword(new_password);
+    const results = await env.DB.batch([
       env.DB.prepare("DELETE FROM login_attempts WHERE ip = ?").bind(ip),
-      env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'password_hash'").bind(await hashPassword(new_password)),
-      env.DB.prepare("DELETE FROM sessions"),
-      statements[1],
+      env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'password_hash' AND value = ?").bind(newHash, stored),
+      env.DB.prepare(`DELETE FROM sessions
+        WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'password_hash' AND value = ?)`).bind(newHash),
+      env.DB.prepare(`INSERT INTO sessions (token, expires_at)
+        SELECT ?, ? WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'password_hash' AND value = ?)`
+      ).bind(tokenHash, expires, newHash),
     ]);
+    if (!results[1].meta.changes) return fail("密码刚在别处被改过，请重新登录", 409);
     return json({ ok: true }, 200, { "set-cookie": cookie });
   }
 
   if (path === "/api/import" && method === "POST") {
     const list = Array.isArray(body.subscriptions) ? body.subscriptions : null;
     if (!list) return fail("导入文件格式不对");
-    // 导入锁防止并发重复导入；超过 2 分钟的锁可接管。
-    const lockToken = `${Date.now()}:${randomHex(8)}`;
+    // 导入锁防止并发重复导入；超过 2 分钟或锁值损坏的锁可接管，导入中每批续期。
+    const lockSuffix = randomHex(8);
+    const lock = { value: `${Date.now()}:${lockSuffix}` };
     const existingLock = await getSetting(env, "import_lock");
     let locked = false;
     if (!existingLock) {
-      locked = await setSettingCAS(env, "import_lock", null, lockToken);
-    } else if (Date.now() - Number(existingLock.split(":")[0] || 0) > 120000) {
-      locked = await setSettingCAS(env, "import_lock", existingLock, lockToken);
+      locked = await setSettingCAS(env, "import_lock", null, lock.value);
+    } else {
+      const lockAt = Number(existingLock.split(":")[0]);
+      if (!Number.isFinite(lockAt) || Date.now() - lockAt > 120000) {
+        locked = await setSettingCAS(env, "import_lock", existingLock, lock.value);
+      }
     }
     if (!locked) return fail("正在导入，稍后再试", 409);
+    const renewLock = async () => {
+      const next = `${Date.now()}:${lockSuffix}`;
+      if (!(await setSettingCAS(env, "import_lock", lock.value, next))) {
+        throw new Error("导入锁已被接管");
+      }
+      lock.value = next;
+    };
     try {
-      return await runImport(env, list, today);
+      return await runImport(env, list, today, renewLock);
     } finally {
-      await env.DB.prepare("DELETE FROM settings WHERE key = 'import_lock' AND value = ?").bind(lockToken).run()
+      await env.DB.prepare("DELETE FROM settings WHERE key = 'import_lock' AND value = ?").bind(lock.value).run()
         .catch(() => {});
     }
   }
@@ -1283,11 +1378,19 @@ function insertSubscriptionStmt(env, value, now, returning = false) {
     value.payment_method, value.notes, value.icon_domain, value.type, value.anchor_day, now, now);
 }
 
-async function runImport(env, list, today) {
+async function runImport(env, list, today, renewLock = async () => {}) {
   const { results: existing } = await env.DB.prepare(
-    "SELECT name, start_date, expiry_date, price, currency, cycle_months, status, type FROM subscriptions WHERE deleted_at IS NULL"
+    `SELECT name, category, start_date, expiry_date, cycle_months, price, currency, auto_renew,
+      status, reminder_days, payment_method, notes, icon_domain, type, anchor_day
+     FROM subscriptions WHERE deleted_at IS NULL`
   ).all();
-  const keyOf = (v) => [v.name, v.start_date, v.expiry_date, v.price, normalizeCurrency(v.currency), v.cycle_months, v.status, v.type || "subscription"].join("|");
+  // 去重键纳入全部业务字段：只改备注/分类/提醒的备份重新导入不会被当重复静默跳过。
+  const keyOf = (v) => JSON.stringify([
+    v.name, v.category || "", v.start_date, v.expiry_date, v.cycle_months, Number(v.price),
+    normalizeCurrency(v.currency), v.auto_renew ? 1 : 0, v.status, v.reminder_days || "",
+    v.payment_method || "", v.notes || "", v.icon_domain || "", v.type || "subscription",
+    Number(v.anchor_day) || 0,
+  ]);
   // 按相同记录的出现次数去重，重复导入不翻倍。
   const existingCounts = new Map();
   for (const row of existing) existingCounts.set(keyOf(row), (existingCounts.get(keyOf(row)) || 0) + 1);
@@ -1308,8 +1411,22 @@ async function runImport(env, list, today) {
     statements.push(insertSubscriptionStmt(env, value, Date.now()));
     imported++;
   }
-  for (let i = 0; i < statements.length; i += 100) {
-    await env.DB.batch(statements.slice(i, i + 100));
+  let committed = 0;
+  try {
+    for (let i = 0; i < statements.length; i += 100) {
+      await renewLock();
+      const batch = statements.slice(i, i + 100);
+      await env.DB.batch(batch);
+      committed += batch.length;
+    }
+  } catch (err) {
+    // 已提交的批次不回滚；如实报告导入了多少，重试靠去重不翻倍。
+    console.error(JSON.stringify({ event: "import_failed", imported: committed, error: err.message }));
+    return json({
+      ok: false,
+      error: `导入中途失败，已导入 ${committed} 条，剩下的没导入，稍后重新导入即可（重复的会自动跳过）`,
+      imported: committed, skipped, duplicates, over_limit: overLimit,
+    }, 500);
   }
   return json({ ok: true, imported, skipped, duplicates, over_limit: overLimit });
 }

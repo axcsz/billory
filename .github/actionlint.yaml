@@ -1,0 +1,4 @@
+# ubuntu-26.04 是已定的固定标签，actionlint 1.7.12 还不认识，声明为自托管标签豁免
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

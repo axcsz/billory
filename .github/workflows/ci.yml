@@ -23,11 +23,22 @@ jobs:
       - name: 安装 Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - name: 安装依赖
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # wrangler 依赖树在带 Token 的部署步骤里运行，高危漏洞直接拦下
+      - name: 依赖漏洞检查
+        run: npm audit --audit-level=high
+
+      - name: workflow 静态检查
+        run: |
+          curl -fsSL -o /tmp/actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          /tmp/actionlint -color=false
 
       - name: 语法检查 + 运行测试
         run: npm run check

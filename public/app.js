@@ -1,8 +1,9 @@
 import {
   CURRENCY_ORDER, CURRENCY_NAMES, normalizeCurrency, priceText, addMonths,
   pickPrimaryCurrency, categorySelection, isExpiryManual, changedFields,
-  periodLabel, renewExpiry, diffDays,
+  periodLabel, renewExpiry, diffDays, matchesFilters,
 } from "./logic.js";
+import { createApi } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
 let subscriptions = [];
@@ -16,6 +17,8 @@ try {
   if (localStorage.getItem("sm-view-mode") === "table") viewMode = "table";
 } catch { /* 隐私模式读不到就用卡片 */ }
 let initialized = true;
+// 会话代次：每次回到登录页递增，在途请求回来时发现代次变了就丢弃，防止登出后界面复活。
+let authGeneration = 0;
 
 function setBusy(btn, busy, busyText) {
   if (!btn) return;
@@ -29,36 +32,68 @@ function setBusy(btn, busy, busyText) {
   }
 }
 
+// toast 排队显示：带撤销的不会被后面的普通提示顶掉；悬停/聚焦时暂停计时，键盘来得及点撤销。
+const toastQueue = [];
+let toastShowing = false;
+let toastTimer = null;
+let toastRemaining = 0;
+let toastStartedAt = 0;
 function toast(msg, undo) {
+  if (!$("authCard").hidden) return; // 已登出时不弹旧会话的提示
+  toastQueue.push({ msg, undo });
+  showNextToast();
+}
+function showNextToast() {
+  if (toastShowing || !toastQueue.length) return;
+  toastShowing = true;
+  const { msg, undo } = toastQueue.shift();
   const el = $("toast");
   el.textContent = msg;
   if (undo) {
     const btn = document.createElement("button");
     btn.type = "button"; btn.textContent = "撤销";
-    btn.addEventListener("click", async () => { if (btn.disabled) return; btn.disabled = true; el.hidden = true; await undo(); });
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      finishToast();
+      await undo();
+    });
     el.appendChild(btn);
   }
   el.hidden = false;
-  clearTimeout(el._timer);
-  el._timer = setTimeout(() => { el.hidden = true; }, undo ? 6000 : 2600);
+  toastRemaining = undo ? 8000 : 2600;
+  resumeToastTimer();
 }
+function resumeToastTimer() {
+  if (!toastShowing || toastTimer) return;
+  toastStartedAt = Date.now();
+  toastTimer = setTimeout(finishToast, toastRemaining);
+}
+function pauseToastTimer() {
+  if (!toastTimer) return;
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  toastRemaining = Math.max(0, toastRemaining - (Date.now() - toastStartedAt));
+}
+function finishToast() {
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  toastShowing = false;
+  $("toast").hidden = true;
+  showNextToast();
+}
+function clearToasts() {
+  toastQueue.length = 0;
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  toastShowing = false;
+  $("toast").hidden = true;
+  $("toast").textContent = "";
+}
+for (const ev of ["mouseenter", "focusin"]) $("toast").addEventListener(ev, pauseToastTimer);
+for (const ev of ["mouseleave", "focusout"]) $("toast").addEventListener(ev, resumeToastTimer);
 
-async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "content-type": "application/json" },
-    ...options,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) {
-    // 会话过期时回到登录页。
-    if (res.status === 401 && !["/api/login", "/api/setup", "/api/password"].includes(path)) {
-      subscriptions = [];
-      showAuth();
-    }
-    throw new Error(data.error || `请求失败（${res.status}）`);
-  }
-  return data;
-}
+const api = createApi({ getGeneration: () => authGeneration, onUnauthorized: () => showAuth() });
 
 function shortDate(dateStr) {
   const [y, m, d] = dateStr.split("-");
@@ -126,13 +161,17 @@ const ICON_DOMAINS = {
   "咪咕": "miguvideo.com", "央视频": "yangshipin.cn",
 };
 
+const iconDomainCache = new Map();
 function iconDomainFor(sub) {
   if (sub.icon_domain) return sub.icon_domain;
   const name = sub.name.toLowerCase().replace(/\s+/g, "");
-  for (const [key, domain] of Object.entries(ICON_DOMAINS)) {
-    if (name.includes(key)) return domain;
+  if (iconDomainCache.has(name)) return iconDomainCache.get(name);
+  let domain = "";
+  for (const [key, value] of Object.entries(ICON_DOMAINS)) {
+    if (name.includes(key)) { domain = value; break; }
   }
-  return "";
+  iconDomainCache.set(name, domain);
+  return domain;
 }
 
 function avatar(sub) {
@@ -173,8 +212,38 @@ function cycleProgress(sub) {
 }
 
 let chartSignature = "";
-function render() { renderStats(); renderList(); renderCalendar(); }
+// 重绘会换掉按钮节点，键盘焦点会掉回 body；重绘前记下焦点控件的标识，重绘后找回同标识控件。
+function focusSelector(el) {
+  if (!el || el === document.body) return "";
+  const d = el.dataset || {};
+  if (d.calDay) return `[data-cal-day="${d.calDay}"]`;
+  if (d.catJump) return `[data-cat-jump="${CSS.escape(d.catJump)}"]`;
+  if (d.catExpand !== undefined) return "[data-cat-expand]";
+  if (d.currency) return `[data-currency="${d.currency}"]`;
+  if (d.calAction && d.id) return `[data-cal-action="${d.calAction}"][data-id="${d.id}"]`;
+  if (d.action && d.id) return `[data-action="${d.action}"][data-id="${d.id}"]`;
+  if (d.emptyAction) return `[data-empty-action="${d.emptyAction}"]`;
+  if (d.clearCategory !== undefined) return "[data-clear-category]";
+  return el.id ? `#${CSS.escape(el.id)}` : "";
+}
+function captureFocus() {
+  const el = document.activeElement;
+  return el && !el.closest("dialog") ? focusSelector(el) : "";
+}
+function restoreFocus(selector) {
+  if (!selector) return;
+  const el = document.querySelector(selector);
+  if (el && document.activeElement !== el) el.focus({ preventScroll: true });
+}
+// 只绘当前可见页，切页时 showPage 补绘，保证数据新又不白绘另外两页。
+function render() {
+  if (!$("settingsDialog").hidden || !$("authCard").hidden) return;
+  if (currentPage === "subs") renderList();
+  else if (currentPage === "calendar") renderCalendar();
+  else renderStats();
+}
 function renderStats() {
+  const focus = captureFocus();
   $("summaryCard").setAttribute("aria-busy", "false");
   const active = subscriptions.filter((s) => s.status === "active" && !isBuyout(s));
   $("statActive").textContent = active.length;
@@ -229,7 +298,7 @@ function renderStats() {
   $("currencyMenu").innerHTML = allCurrencies.map((code) => {
     const entry = byCurrency.get(code);
     const isActive = code === selectedCurrency;
-    return `<button type="button" role="option" aria-selected="${isActive}" class="currency-option${isActive ? " active" : ""}" data-currency="${code}"><span class="currency-option-meta"><span class="currency-option-code">${esc(CURRENCY_NAMES[code] || code)} · ${code}</span><span class="currency-option-count">${entry.count} 项订阅</span></span><span class="currency-option-amt">${esc(priceText(entry.monthly, code))}/月</span></button>`;
+    return `<button type="button" role="menuitemradio" aria-checked="${isActive}" class="currency-option${isActive ? " active" : ""}" data-currency="${code}"><span class="currency-option-meta"><span class="currency-option-code">${esc(CURRENCY_NAMES[code] || code)} · ${code}</span><span class="currency-option-count">${entry.count} 项订阅</span></span><span class="currency-option-amt">${esc(priceText(entry.monthly, code))}/月</span></button>`;
   }).join("");
   const autoWrap = $("autoTrackWrap");
   if (autoWrap) {
@@ -266,7 +335,7 @@ function renderStats() {
     const has12 = bars12.some((b) => b.total > 0);
     cadenceWrap.hidden = !has12;
     if (has12) {
-      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span></div><div class="cadence-strip">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " is-empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
+      cadenceWrap.innerHTML = `<div class="cadence-head"><span>未来 12 个月扣费节奏</span></div><div class="cadence-strip" role="img" aria-label="未来 12 个月预计扣费：${esc(bars12.filter((b) => b.total > 0).map((b) => `${b.label} ${priceText(b.total, selectedCurrency)}，${b.count} 笔`).join("；") || "无")}">${bars12.map((b, i) => `<div class="cadence-col${i === 0 ? " current" : ""}" title="${esc(b.label)}：${b.count ? esc(priceText(b.total, selectedCurrency)) + "（" + b.count + " 笔）" : "无待续扣费"}"><div class="cadence-bar-track"><div class="cadence-bar${b.total <= 0 ? " is-empty" : ""}${i === 0 ? " current" : ""}" style="height:${b.total > 0 ? Math.max(18, Math.round((b.total / max12) * 100)) : 8}%"></div></div><span class="cadence-label">${b.m}</span></div>`).join("")}</div><div class="cadence-foot">本月预计 ${esc(priceText(bars12[0].total, selectedCurrency))} · 下月预计 ${esc(priceText(bars12[1].total, selectedCurrency))}</div>`;
     }
   }
   const upCard = $("upcomingCard");
@@ -334,7 +403,7 @@ function renderStats() {
     const catRow = (name, val, color, attrs) => {
       const pct = total > 0 ? Math.round((val / total) * 100) : 0;
       const wPct = Math.max(5, Math.round((val / topCatVal) * 100));
-      return `<button type="button" class="cat-row-btn" ${attrs}><div class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted price-suffix">/月</span></span></div><div class="cat-track"><div class="cat-fill" style="width:${wPct}%;background:${color}"></div></div></button>`;
+      return `<button type="button" class="cat-row-btn" ${attrs}><span class="cat-row-head"><span><span class="cat-name">${esc(name)}</span><span class="cat-meta">${pct}%</span></span><span class="cat-amt">${esc(priceText(val, selectedCurrency))}<span class="muted price-suffix">/月</span></span></span><span class="cat-track"><span class="cat-fill" style="width:${wPct}%;background:${color}"></span></span></button>`;
     };
     const otherVal = restCats.reduce((sum, [, val]) => sum + val, 0);
     $("categoryBars").innerHTML = `<div class="cat-list${catExpanded ? " expanded" : ""}">${cats.map(([name, val], i) =>
@@ -345,7 +414,7 @@ function renderStats() {
         ? `<button type="button" class="cat-collapse" data-cat-expand>收起，只看前 5 个</button>`
         : ""}</div>`;
   }
-
+  restoreFocus(focus);
 }
 function subActions(s) {
   if (isBuyout(s)) {
@@ -382,6 +451,7 @@ function renderTable(list) {
 }
 
 function renderList() {
+  const focus = captureFocus();
   const keyword = $("searchInput").value.trim().toLowerCase();
   // 排序：订阅中、买断、已停订。
   const group = (s) => s.status === "cancelled" ? 2 : isBuyout(s) ? 1 : 0;
@@ -394,17 +464,7 @@ function renderList() {
   let list = [...subscriptions]
     .sort((a, b) => group(a) - group(b)
       || (group(a) === 1 ? b.start_date.localeCompare(a.start_date) : (a.days_left ?? 0) - (b.days_left ?? 0)))
-    .filter((s) => {
-    if (keyword && ![s.name, s.category, s.notes, s.payment_method]
-      .some((v) => (v || "").toLowerCase().includes(keyword))) return false;
-    // 分类跳转按分类精确筛，未分类对应空分类，不走搜索框的包含匹配。
-    if (categoryFilter && (s.category || "未分类") !== categoryFilter) return false;
-    if (filter === "soon") return !isBuyout(s) && s.status === "active" && s.days_left >= 0 && s.days_left <= 30;
-    if (filter === "expired") return !isBuyout(s) && s.status === "active" && s.days_left < 0;
-    if (filter === "cancelled") return s.status === "cancelled";
-    if (filter === "buyout") return isBuyout(s);
-    return true;
-  });
+    .filter((s) => matchesFilters(s, { filter, categoryFilter, keyword }));
 
   $("searchStatus").textContent = keyword ? `找到 ${list.length} 条订阅` : "";
   $("emptyHint").hidden = list.length > 0;
@@ -429,6 +489,7 @@ function renderList() {
   $("list").classList.toggle("table-mode", viewMode === "table");
   if (viewMode === "table") {
     $("list").innerHTML = list.length ? renderTable(list) : "";
+    restoreFocus(focus);
     return;
   }
 
@@ -480,22 +541,28 @@ function renderList() {
         <div class="item-actions">${subActions(s)}</div>
       </article>`;
   }).join("");
+  restoreFocus(focus);
 }
 
+let loadSeq = 0;
 function upsertLocal(sub) {
+  loadSeq += 1; // 本地已更新，在途的旧列表响应回来也不能覆盖
   const i = subscriptions.findIndex((s) => s.id === sub.id);
   if (i >= 0) subscriptions[i] = sub; else subscriptions.push(sub);
   render();
 }
 
 async function loadSubscriptions() {
+  const seq = ++loadSeq;
   try {
     const data = await api("/api/subscriptions");
+    if (seq !== loadSeq) return; // 已有更新的加载或本地改动，旧响应丢弃
     subscriptions = data.subscriptions;
     today = data.today;
     $("loadingHint").hidden = true;
     render();
   } catch (err) {
+    if (seq !== loadSeq || err.stale) return;
     $("loadingHint").hidden = true;
     // 刷新失败时保留现有列表。
     if (subscriptions.length) { toast("刷新失败：" + err.message); return; }
@@ -505,15 +572,27 @@ async function loadSubscriptions() {
   }
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || $("appSection").hidden) return;
+function refreshIfDayChanged() {
+  if ($("appSection").hidden && $("settingsDialog").hidden) return;
   if (today && localDateStr(new Date()) !== today) loadSubscriptions();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshIfDayChanged();
 });
+window.addEventListener("focus", refreshIfDayChanged);
+// 页面前台挂过零点也要刷新剩余天数和日历的「今天」。
+function scheduleMidnightRefresh() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  setTimeout(() => { refreshIfDayChanged(); scheduleMidnightRefresh(); }, next - now);
+}
+scheduleMidnightRefresh();
 
 // 到期日历：只放订阅中的周期订阅，买断和已停订不进日历。
 let calCursor = null; // {year, month} month 0 起
 let calSelectedDay = "";
 function renderCalendar() {
+  const focus = captureFocus();
   const todayStr = today || localDateStr(new Date());
   if (!calCursor) {
     const [y, m] = todayStr.split("-").map(Number);
@@ -572,7 +651,9 @@ function renderCalendar() {
       return `<span class="cal-chip ${tone}"><span class="cal-chip-name">${esc(s.name)}</span>${s.price ? `<span class="cal-chip-price">${esc(priceText(s.price, s.currency))}</span>` : ""}</span>`;
     }).join("");
     const more = items.length > 2 ? `<span class="cal-more">+${items.length - 2} 项</span>` : "";
-    return `<button type="button" class="${cls}" data-cal-day="${cell.dateStr}" aria-pressed="${cell.dateStr === calSelectedDay}">
+    const [cy, cm, cd] = cell.dateStr.split("-").map(Number);
+    const dayLabel = `${cy}年${cm}月${cd}日${cell.dateStr === todayStr ? "，今天" : ""}${items.length ? `，${items.length} 项到期` : ""}`;
+    return `<button type="button" class="${cls}" data-cal-day="${cell.dateStr}" aria-pressed="${cell.dateStr === calSelectedDay}" aria-label="${dayLabel}">
       <span class="cal-cell-head"><span class="cal-day-num">${cell.day}</span>${items.length ? `<span class="cal-count">${items.length}项</span>` : ""}</span>
       ${chips}${more}
     </button>`;
@@ -609,6 +690,7 @@ function renderCalendar() {
         <span class="cal-month-price">${s.price ? esc(priceText(s.price, s.currency)) : "免费"}</span>
       </button>`).join("")
     : `<p class="cal-empty-note">本月没有到期的订阅。</p>`}`;
+  restoreFocus(focus);
 }
 
 $("calendarView").addEventListener("click", async (e) => {
@@ -656,6 +738,8 @@ function showPage(page, push = true) {
   $("subsView").hidden = page !== "subs";
   $("calendarView").hidden = page !== "calendar";
   if (page === "calendar") renderCalendar();
+  else if (page === "subs") renderList();
+  else if (page === "home") renderStats();
   syncPressed(document.querySelectorAll("[data-page]"), (b) => b.dataset.page === page);
   if (push) {
     const hash = page === "subs" ? "#subs" : page === "calendar" ? "#calendar" : "";
@@ -665,7 +749,14 @@ function showPage(page, push = true) {
 }
 document.querySelectorAll("[data-page]").forEach((b) => {
   b.addEventListener("click", async () => {
-    if (b.dataset.page === "settings") { openSettings(); return; }
+    if (b.dataset.page === "settings") {
+      if (!$("settingsDialog").hidden) {
+        if (settingsFormSnapshot() === settingsSnapshot) return;
+        if (!(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
+      }
+      openSettings();
+      return;
+    }
     if (!$("settingsDialog").hidden) {
       if (settingsFormSnapshot() !== settingsSnapshot
           && !(await askConfirm("设置有修改没保存，放弃吗？", "放弃修改", true))) return;
@@ -678,6 +769,7 @@ document.querySelectorAll("[data-page]").forEach((b) => {
 
 function showApp() {
   document.body.classList.add("has-app");
+  document.body.classList.remove("has-auth");
   $("loadingHint").hidden = subscriptions.length > 0;
   $("authCard").hidden = true;
   $("appSection").hidden = false;
@@ -687,12 +779,46 @@ function showApp() {
 }
 
 function showAuth() {
+  authGeneration += 1; // 在途请求回来时凭代次丢弃，不复活界面
+  loadSeq += 1;
   document.body.classList.remove("has-app");
-  // 会话过期时关闭弹窗并清空密码框。
+  document.body.classList.add("has-auth");
+  // 统一清状态与渲染区：旧条目、密钥、toast、等待中的确认框都不留。
+  settleConfirm(false);
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
-  for (const id of ["authPassword", "authPasswordConfirm", "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
+  clearToasts();
+  subscriptions = [];
+  selectedCurrency = "";
+  categoryFilter = "";
+  catExpanded = false;
+  chartSignature = "";
+  calCursor = null;
+  calSelectedDay = "";
+  savedBotToken = "";
+  settingsSnapshot = "";
+  $("searchInput").value = "";
+  $("searchStatus").textContent = "";
+  for (const id of ["list", "upcomingList", "categoryBars", "trendChart", "calGrid",
+    "calDayDetail", "calMonthList", "currencyMenu", "autoTrackWrap", "cadenceWrap"]) {
+    $(id).innerHTML = "";
+  }
+  for (const id of ["statActive", "statSoon", "statExpired", "statBuyout"]) $(id).textContent = "—";
+  $("statMonthly").textContent = "—";
+  $("statYearly").textContent = "一年约 —";
+  for (const id of ["attentionBanner", "zeroNote", "categoryWrap", "upcomingCard",
+    "autoTrackWrap", "cadenceWrap", "emptyHint", "settingsNotice"]) {
+    $(id).hidden = true;
+  }
+  $("channelHint").textContent = "";
+  for (const id of [...Object.keys(SECRET_FIELDS),
+    "authPassword", "authPasswordConfirm", "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
     $(id).value = "";
   }
+  document.querySelectorAll("[data-toggle]").forEach((btn) => {
+    btn.textContent = "显示";
+    btn.dataset.shown = "false";
+    btn.setAttribute("aria-pressed", "false");
+  });
   $("loadingHint").hidden = true;
   $("authCard").hidden = false;
   $("settingsDialog").hidden = true;
@@ -774,9 +900,15 @@ $("authForm").addEventListener("submit", async (e) => {
 });
 
 $("logoutBtn").addEventListener("click", async () => {
-  await api("/api/logout", { method: "POST" }).catch(() => {});
-  subscriptions = [];
-  showAuth();
+  const generation = authGeneration;
+  authGeneration += 1; // 先让其他在途请求失效，再发退出请求
+  loadSeq += 1;
+  await fetch("/api/logout", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
+  if (authGeneration === generation + 1) showAuth();
 });
 
 function syncUrl() {
@@ -953,7 +1085,9 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+let editReturnFocus = "";
 function openEdit(sub = null) {
+  editReturnFocus = captureFocus();
   document.querySelector(`input[name="fType"][value="${sub && isBuyout(sub) ? "buyout" : "subscription"}"]`).checked = true;
   $("editError").hidden = true;
   for (const [input, error] of [["fName", "nameError"], ["fPrice", "priceError"],
@@ -1020,7 +1154,7 @@ function askConfirm(message, okText = "确定", danger = false) {
   return new Promise((resolve) => { confirmResolve = resolve; });
 }
 function settleConfirm(value) {
-  $("confirmDialog").close();
+  if ($("confirmDialog").open) $("confirmDialog").close();
   if (confirmResolve) { confirmResolve(value); confirmResolve = null; }
 }
 $("confirmOk").addEventListener("click", () => settleConfirm(true));
@@ -1058,7 +1192,9 @@ function fieldError(inputId, errorId, msg) {
   if (msg) {
     err.textContent = msg; err.hidden = false;
     input.setAttribute("aria-invalid", "true");
-    input.focus();
+    // 隐藏输入框（如提醒天数）聚焦不到，改聚焦它的选择按钮。
+    const target = input.type === "hidden" ? ($(inputId + "Btn") || input) : input;
+    target.focus();
     return false;
   }
   err.hidden = true;
@@ -1073,8 +1209,12 @@ $("editForm").addEventListener("submit", async (e) => {
   if (!fieldError("fStart", "startError", $("fStart").value ? "" : "开始日不能为空。")) return;
   if (!fieldError("fName", "nameError", $("fName").value.trim() ? "" : "软件名字不能为空。")) return;
   const priceValue = $("fPrice").value.trim();
+  const priceNum = priceValue ? Number(priceValue) : 0;
+  const priceMax = $("fCurrency").value === "JPY" ? 100000000 : 1000000;
   if (!fieldError("fPrice", "priceError",
-      priceValue && !(Number(priceValue) >= 0) ? "价格不能是负数。" : "")) return;
+      !Number.isFinite(priceNum) ? "价格填错了，填数字。"
+        : priceNum < 0 ? "价格不能是负数。"
+        : priceNum > priceMax ? "价格太大了。" : "")) return;
   const buyout = formType() === "buyout";
   const reminderValue = $("fReminder").value.trim();
   if (!fieldError("fReminder", "reminderError",
@@ -1090,7 +1230,7 @@ $("editForm").addEventListener("submit", async (e) => {
   const id = $("fId").value;
   const existing = subscriptions.find((s) => String(s.id) === id);
   const payload = {
-    name: $("fName").value,
+    name: $("fName").value.trim(),
     category: categoryValue(),
     type: formType(),
     price: Number($("fPrice").value) || 0,
@@ -1124,6 +1264,7 @@ $("editForm").addEventListener("submit", async (e) => {
     $("editDialog").close();
     toast(id ? "已保存" : "已添加");
     upsertLocal(data.subscription);
+    restoreFocus(editReturnFocus);
   } catch (err) {
     if (err.message.includes("刚在别处被改过")) {
       $("editDialog").close();
@@ -1203,6 +1344,7 @@ $("list").addEventListener("click", async (e) => {
           upsertLocal(back.subscription); toast("已恢复");
         } catch (err) { toast(err.message); }
       });
+      loadSeq += 1;
       subscriptions = subscriptions.filter((s) => s.id !== sub.id);
       render();
       $("addBtn").focus();
@@ -1243,6 +1385,10 @@ function settingsNotice(msg, isError = false) {
 }
 
 async function saveSettings() {
+  const botValue = $("sBotToken").value;
+  if (savedBotToken && botValue.includes("*") && botValue !== maskBotToken(savedBotToken)) {
+    throw new Error("Bot Token 是打码显示，被改动了。填完整的新 Token，或恢复打码值再保存。");
+  }
   const notifyTime = $("sNotifyTime").value;
   if (notifyTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(notifyTime)) {
     throw new Error("推送时间格式不对，如 09:00");
@@ -1298,11 +1444,12 @@ function refreshSecretHints(notify) {
 }
 
 async function openSettings() {
+  if (settingsBusy) return;
   let data;
   try {
     data = await api("/api/settings");
   } catch (err) {
-    toast("设置没打开：" + err.message);
+    if (!err.stale) toast("设置没打开：" + err.message);
     return;
   }
   $("sChannel").value = data.notify.channel || "none";
@@ -1329,9 +1476,11 @@ async function openSettings() {
 
 let settingsSnapshot = "";
 function settingsFormSnapshot() {
-  return ["sChannel", "sNotifyTime", ...Object.keys(SECRET_FIELDS)].map((id) => $(id).value).join("\u0001");
+  return ["sChannel", "sNotifyTime", ...Object.keys(SECRET_FIELDS),
+    "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"].map((id) => $(id).value).join("\u0001");
 }
 function hideSettingsView() {
+  if (!$("authCard").hidden) return; // 已登出，不把应用界面显示回来
   $("settingsDialog").hidden = true;
   $("appSection").hidden = false;
   showPage(currentPage);
@@ -1374,34 +1523,42 @@ document.querySelectorAll("[data-toggle]").forEach((btn) => {
 });
 
 
-let settingsInFlight = false;
+// 设置区单一 busy 锁：保存/测试/检查/改密码/导入导出共用，整组按钮一起禁用防并发竞态。
+let settingsBusy = false;
+const SETTINGS_BUTTONS = ["settingsSave", "testNotifyBtn", "runRemindersBtn", "changePasswordBtn", "exportBtn"];
+function setSettingsBusy(busy, btnId, busyText) {
+  settingsBusy = busy;
+  for (const id of SETTINGS_BUTTONS) $(id).disabled = busy;
+  $("importFile").disabled = busy;
+  if (btnId) setBusy($(btnId), busy, busyText);
+  if (busy && btnId) $(btnId).disabled = true;
+}
 $("settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (settingsInFlight) return;
-  settingsInFlight = true;
-  setBusy($("settingsSave"), true, "保存中…");
+  if (settingsBusy) return;
+  setSettingsBusy(true, "settingsSave", "保存中…");
   try {
     await saveSettings();
     toast("设置已保存");
     hideSettingsView();
   } catch (err) {
-    settingsNotice(err.message, true);
+    if (!err.stale) settingsNotice(err.message, true);
   } finally {
-    settingsInFlight = false;
-    setBusy($("settingsSave"), false);
+    setSettingsBusy(false, "settingsSave");
   }
 });
 
 async function runSettingsAction(btnId, busyText, path, message) {
-  setBusy($(btnId), true, busyText);
+  if (settingsBusy) return;
+  setSettingsBusy(true, btnId, busyText);
   try {
     await saveSettings();
-    const data = await api(path, { method: "POST", body: "{}" });
+    const data = await api(path, { method: "POST", body: "{}", timeout: 60000 });
     settingsNotice(message(data));
   } catch (err) {
-    settingsNotice(err.message, true);
+    if (!err.stale) settingsNotice(err.message, true);
   } finally {
-    setBusy($(btnId), false);
+    setSettingsBusy(false, btnId);
   }
 }
 $("testNotifyBtn").addEventListener("click", () =>
@@ -1419,6 +1576,7 @@ for (const id of ["sNewPassword", "sNewPasswordConfirm"]) {
   $(id).addEventListener("input", () => fieldError("sNewPasswordConfirm", "confirmPasswordError", ""));
 }
 $("changePasswordBtn").addEventListener("click", async () => {
+  if (settingsBusy) return;
   if (!$("sCurrentPassword").value) {
     toast("请输入当前密码");
     $("sCurrentPassword").focus();
@@ -1434,7 +1592,7 @@ $("changePasswordBtn").addEventListener("click", async () => {
     return;
   }
   fieldError("sNewPasswordConfirm", "confirmPasswordError", "");
-  setBusy($("changePasswordBtn"), true, "修改中…");
+  setSettingsBusy(true, "changePasswordBtn", "修改中…");
   try {
     await api("/api/password", {
       method: "POST",
@@ -1446,19 +1604,23 @@ $("changePasswordBtn").addEventListener("click", async () => {
     for (const id of ["sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) $(id).value = "";
     toast("密码已修改，其他设备需要重新登录");
   } catch (err) {
-    toast(err.message);
+    if (!err.stale) toast(err.message);
   } finally {
-    setBusy($("changePasswordBtn"), false);
+    setSettingsBusy(false, "changePasswordBtn");
   }
 });
 
 $("exportBtn").addEventListener("click", async () => {
+  if (settingsBusy) return;
+  setSettingsBusy(true);
   let data;
   try {
-    data = await api("/api/export");
+    data = await api("/api/export", { timeout: 60000 });
   } catch (err) {
-    settingsNotice("导出失败：" + err.message, true);
+    if (!err.stale) settingsNotice("导出失败：" + err.message, true);
     return;
+  } finally {
+    setSettingsBusy(false);
   }
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
@@ -1471,7 +1633,7 @@ $("exportBtn").addEventListener("click", async () => {
 
 $("importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
-  if (!file) return;
+  if (!file || settingsBusy) { e.target.value = ""; return; }
   if (file.size > 2 * 1024 * 1024) {
     settingsNotice("导入失败：文件超过 2MB，不像导出的备份。", true);
     e.target.value = "";
@@ -1484,7 +1646,8 @@ $("importFile").addEventListener("change", async (e) => {
     const rows = Array.isArray(data) ? data : data?.subscriptions;
     if (!Array.isArray(rows)) throw new Error("这不是备份文件，选之前导出的 JSON。");
     if (!(await askConfirm(`备份里有 ${rows.length} 条，导入吗？和现有重复的会自动跳过。`, "导入"))) { e.target.value = ""; return; }
-    const result = await api("/api/import", { method: "POST", body: JSON.stringify({ subscriptions: rows }) });
+    setSettingsBusy(true);
+    const result = await api("/api/import", { method: "POST", body: JSON.stringify({ subscriptions: rows }), timeout: 120000 });
     const extra = [
       result.duplicates ? `跳过重复 ${result.duplicates} 条` : "",
       result.skipped ? `跳过无效 ${result.skipped} 条` : "",
@@ -1495,7 +1658,9 @@ $("importFile").addEventListener("change", async (e) => {
     hideSettingsView();
     toast(`导入完成，新增 ${result.imported} 条${extra ? "（" + extra + "）" : ""}`);
   } catch (err) {
-    settingsNotice("导入失败：" + err.message, true);
+    if (!err.stale) settingsNotice("导入失败：" + err.message, true);
+  } finally {
+    setSettingsBusy(false);
   }
   e.target.value = "";
 });
@@ -1583,31 +1748,47 @@ $("themeClose").addEventListener("click", () => $("themeDialog").close());
   const btn = $("currencyMenuBtn");
   const menu = $("currencyMenu");
   if (btn && menu) {
+    const closeMenu = (refocus = false) => {
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      if (refocus) btn.focus();
+    };
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const willOpen = menu.hidden;
       menu.hidden = !willOpen;
       btn.setAttribute("aria-expanded", String(willOpen));
+      if (willOpen) {
+        (menu.querySelector('[aria-checked="true"]') || menu.querySelector("[data-currency]"))?.focus();
+      }
     });
     menu.addEventListener("click", (e) => {
       const opt = e.target.closest("[data-currency]");
       if (!opt) return;
       selectedCurrency = opt.dataset.currency;
-      menu.hidden = true;
-      btn.setAttribute("aria-expanded", "false");
+      closeMenu();
       renderStats();
+      btn.focus(); // 菜单项已重绘，焦点回触发钮不丢
+    });
+    // 菜单键盘模式：上下/Home/End 移动，Escape 关闭回焦，Tab 关闭放行。
+    menu.addEventListener("keydown", (e) => {
+      const options = [...menu.querySelectorAll("[data-currency]")];
+      const index = options.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const next = e.key === "ArrowDown"
+          ? options[(index + 1) % options.length]
+          : options[(index - 1 + options.length) % options.length];
+        next?.focus();
+      } else if (e.key === "Home") { e.preventDefault(); options[0]?.focus(); }
+      else if (e.key === "End") { e.preventDefault(); options[options.length - 1]?.focus(); }
+      else if (e.key === "Tab") closeMenu();
     });
     document.addEventListener("click", (e) => {
-      if (!menu.hidden && !e.target.closest("#currencyPicker")) {
-        menu.hidden = true;
-        btn.setAttribute("aria-expanded", "false");
-      }
+      if (!menu.hidden && !e.target.closest("#currencyPicker")) closeMenu();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !menu.hidden) {
-        menu.hidden = true;
-        btn.setAttribute("aria-expanded", "false");
-      }
+      if (e.key === "Escape" && !menu.hidden) closeMenu(true);
     });
   }
   const upAll = $("upcomingAllBtn");

@@ -4,13 +4,27 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # 新版本先放 7 天再提 PR，避开刚发布就被投毒的版本；安全更新不受冷却影响
+    cooldown:
+      default-days: 7
     groups:
-      actions:
+      # 大版本单独一个 PR，不和补丁捆在一起
+      actions-major:
         patterns: ["*"]
+        update-types: ["major"]
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
-      npm:
+      npm-major:
         patterns: ["*"]
+        update-types: ["major"]
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

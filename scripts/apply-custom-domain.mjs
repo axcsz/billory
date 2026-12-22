@@ -16,17 +16,26 @@ export function normalizeCustomDomain(raw) {
   return domain;
 }
 
+// 绑了自定义域名就关掉 workers.dev 入口，免得绕过域名上的外层防护直达 Worker；没绑保持开。
+export function setWorkersDev(toml, enabled) {
+  if (/^workers_dev\s*=\s*(true|false)\s*$/m.test(toml)) {
+    return toml.replace(/^workers_dev\s*=\s*(true|false)\s*$/m, `workers_dev = ${enabled}`);
+  }
+  return toml.replace(/^(name\s*=.*)$/m, `$1\nworkers_dev = ${enabled}`);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const domain = normalizeCustomDomain(process.env.CUSTOM_DOMAIN);
+  const path = new URL("../wrangler.toml", import.meta.url);
+  const toml = readFileSync(path, "utf8");
   if (!domain) {
-    console.log("未配置 CUSTOM_DOMAIN，跳过自定义域名绑定。");
+    writeFileSync(path, setWorkersDev(toml, true));
+    console.log("未配置 CUSTOM_DOMAIN，跳过自定义域名绑定，workers.dev 入口保持开启。");
   } else {
-    const path = new URL("../wrangler.toml", import.meta.url);
-    const toml = readFileSync(path, "utf8");
     if (toml.includes("[[routes]]")) {
       throw new Error("wrangler.toml 里已有 [[routes]]，为避免重复绑定已停止。请删掉旧的 routes 配置再部署。");
     }
-    writeFileSync(path, `${toml.trimEnd()}\n\n# 由 GitHub Actions 按 CUSTOM_DOMAIN 自动写入，本地不用改。\n[[routes]]\npattern = "${domain}"\ncustom_domain = true\n`);
-    console.log(`已写入自定义域名绑定：${domain}`);
+    writeFileSync(path, `${setWorkersDev(toml, false).trimEnd()}\n\n# 由 GitHub Actions 按 CUSTOM_DOMAIN 自动写入，本地不用改。\n[[routes]]\npattern = "${domain}"\ncustom_domain = true\n`);
+    console.log(`已写入自定义域名绑定：${domain}，并关闭 workers.dev 入口。`);
   }
 }

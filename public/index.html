@@ -70,12 +70,12 @@ d.dataset.mode=m==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?
               <span class="stat-label-group">
                 <span class="stat-label" id="statLabel">每月支出</span>
                 <span class="currency-picker" id="currencyPicker" hidden>
-                  <button type="button" class="currency-trigger" id="currencyMenuBtn" aria-haspopup="listbox" aria-expanded="false">
+                  <button type="button" class="currency-trigger" id="currencyMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="currencyMenu">
                     <span class="code" id="currencyTriggerCode">CNY</span>
                     <span id="currencyTriggerName">人民币</span>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                   </button>
-                  <div class="currency-menu" id="currencyMenu" role="listbox" aria-label="选择统计币种" hidden></div>
+                  <div class="currency-menu" id="currencyMenu" role="menu" aria-label="选择统计币种" hidden></div>
                 </span>
               </span>
               <button class="home-add" id="homeAddBtn" type="button">+ 添加</button>

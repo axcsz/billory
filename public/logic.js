@@ -130,3 +130,18 @@ export function renewExpiry(sub, today) {
   }
   return addDays(base, Math.max(1, diffDays(sub.start_date, sub.expiry_date)));
 }
+
+// 列表筛选：关键词、分类、状态三者叠加（都满足才显示），与 app.js 现行语义一致。
+export function matchesFilters(sub, { filter = "all", categoryFilter = "", keyword = "" } = {}) {
+  const kw = String(keyword || "").trim().toLowerCase();
+  if (kw && ![sub.name, sub.category, sub.notes, sub.payment_method]
+    .some((v) => (v || "").toLowerCase().includes(kw))) return false;
+  // 分类精确筛，未分类对应空分类，不走搜索框的包含匹配。
+  if (categoryFilter && (sub.category || "未分类") !== categoryFilter) return false;
+  const buyout = sub.type === "buyout";
+  if (filter === "soon") return !buyout && sub.status === "active" && sub.days_left >= 0 && sub.days_left <= 30;
+  if (filter === "expired") return !buyout && sub.status === "active" && sub.days_left < 0;
+  if (filter === "cancelled") return sub.status === "cancelled";
+  if (filter === "buyout") return buyout;
+  return true;
+}

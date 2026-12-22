@@ -5,12 +5,12 @@
   "description": "自部署订阅提醒工具：记录会员到期日，按币种统计支出并发送提醒。",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19"
   },
   "scripts": {
     "dev": "wrangler dev",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/index.js && node --check public/app.js && node --check public/logic.js && node --check scripts/ensure-d1.mjs && node --check scripts/apply-custom-domain.mjs && npm test",
+    "check": "for f in src/*.js public/*.js scripts/*.mjs; do node --check \"$f\" || exit 1; done && npm test",
     "deploy:dry": "wrangler deploy --dry-run"
   },
   "devDependencies": {
