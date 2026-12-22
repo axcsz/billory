@@ -78,7 +78,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NOTIFY_ENCRYPTION_KEY: ${{ secrets.NOTIFY_ENCRYPTION_KEY }}
         run: |
-          if npx --no-install wrangler secret list --format json | grep -q '"NOTIFY_ENCRYPTION_KEY"'; then
+          # 先单独查已有钥匙：查询失败必须整步失败，绝不能误判没钥匙而生成新钥匙覆盖旧的
+          if ! secrets_json="$(npx --no-install wrangler secret list --format json)"; then
+            echo "查询 Worker 已有密钥失败，已中止，不会写入新钥匙"
+            exit 1
+          fi
+          if printf '%s' "$secrets_json" | grep -q '"NOTIFY_ENCRYPTION_KEY"'; then
             echo "Worker 上已有加密钥匙，保持不变"
           elif [ -n "$NOTIFY_ENCRYPTION_KEY" ]; then
             printf '%s' "$NOTIFY_ENCRYPTION_KEY" | npx --no-install wrangler secret put NOTIFY_ENCRYPTION_KEY

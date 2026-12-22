@@ -747,17 +747,21 @@ async function sendNotificationInner(config, title, body) {
 
   const text = await readLimitedText(res, 8192);
   if (!res.ok) return { ok: false, error: `推送失败（HTTP ${res.status}）：${text.slice(0, 200)}` };
+  // 通用 webhook 没有统一成功标志，2xx 就算送达；已知渠道必须 JSON 且成功标志命中，
+  // 否则反代错误页之类的 200 会被误判成功，提醒标记已发后丢失。
+  if (channel === "webhook") return { ok: true };
   let data = null;
-  try { data = JSON.parse(text); } catch { /* 非 JSON 响应：除 Telegram 外按成功处理 */ }
-  if (channel === "telegram" && data?.ok !== true) {
-    return { ok: false, error: `Telegram 推送失败：${data?.description || text.slice(0, 200) || "未知错误"}` };
+  try { data = JSON.parse(text); } catch { /* 下面统一按失败处理 */ }
+  if (!data || typeof data !== "object") {
+    return { ok: false, error: `推送失败：渠道返回的不是 JSON：${text.slice(0, 200)}` };
   }
-  if (data) {
-    if (channel === "pushplus" && data.code !== 200) return { ok: false, error: `PushPlus 推送失败：${data.msg || text.slice(0, 200)}` };
-    if (channel === "serverchan" && data.code !== undefined && data.code !== 0) return { ok: false, error: `Server酱推送失败：${data.message || text.slice(0, 200)}` };
-    if (channel === "wecom" && data.errcode) return { ok: false, error: `企业微信推送失败：${data.errmsg || text.slice(0, 200)}` };
-    if (channel === "bark" && data.code !== 200) return { ok: false, error: `Bark 推送失败：${data.message || text.slice(0, 200)}` };
+  if (channel === "telegram" && data.ok !== true) {
+    return { ok: false, error: `Telegram 推送失败：${data.description || text.slice(0, 200)}` };
   }
+  if (channel === "pushplus" && data.code !== 200) return { ok: false, error: `PushPlus 推送失败：${data.msg || text.slice(0, 200)}` };
+  if (channel === "serverchan" && data.code !== 0) return { ok: false, error: `Server酱推送失败：${data.message || text.slice(0, 200)}` };
+  if (channel === "wecom" && data.errcode !== 0) return { ok: false, error: `企业微信推送失败：${data.errmsg || text.slice(0, 200)}` };
+  if (channel === "bark" && data.code !== 200) return { ok: false, error: `Bark 推送失败：${data.message || text.slice(0, 200)}` };
   return { ok: true };
 }
 

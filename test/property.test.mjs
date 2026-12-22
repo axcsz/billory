@@ -568,6 +568,33 @@ test("属性·渠道业务失败不判成功（Telegram ok:false 等）", async 
   const restore = mockFetch(async () => { throw new Error("连不上"); });
   try { assert.equal((await sendNotification({ channel: "webhook", webhook: "https://example.com" }, "t", "b")).ok, false); }
   finally { restore(); }
+  // 已知渠道返回 200 但正文不是 JSON（反代错误页等）不能判成功，否则提醒标记已发后丢失；
+  // JSON 里缺成功标志同样算失败。通用 webhook 没有统一标志，2xx 就算送达。
+  const rawCases = [
+    [{ channel: "telegram", bot_token: "t", chat_id: "1" }, "<html>ok</html>", false],
+    [{ channel: "pushplus", token: "t" }, "<html>ok</html>", false],
+    [{ channel: "serverchan", sendkey: "t" }, "<html>ok</html>", false],
+    [{ channel: "serverchan", sendkey: "t" }, "{}", false],
+    [{ channel: "serverchan", sendkey: "t" }, '{"code":0}', true],
+    [{ channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/x" }, "<html>ok</html>", false],
+    [{ channel: "wecom", wecom_webhook: "https://qyapi.weixin.qq.com/x" }, "{}", false],
+    [{ channel: "bark", bark_key: "k" }, "<html>ok</html>", false],
+    [{ channel: "webhook", webhook: "https://example.com" }, "<html>ok</html>", true],
+  ];
+  for (const [config, text, ok] of rawCases) {
+    const restoreRaw = mockFetch(async () => new Response(text));
+    try { assert.equal((await sendNotification(config, "t", "b")).ok, ok, config.channel + " " + text); }
+    finally { restoreRaw(); }
+  }
+});
+
+test("属性·部署查加密钥匙失败时中止，不覆盖已有钥匙", async () => {
+  const { readFileSync } = await import("node:fs");
+  const deploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  assert.ok(deploy.includes('if ! secrets_json="$(npx --no-install wrangler secret list --format json)"'),
+    "先单独查已有钥匙并检查退出码");
+  assert.ok(!deploy.includes("wrangler secret list --format json | grep"),
+    "不能用管道判断钥匙存无，查询失败会被误判没钥匙");
 });
 
 test("属性·提醒分片每片不超渠道上限且每条恰好送达一次，失败只重试失败片", async () => {
