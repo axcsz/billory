@@ -1127,18 +1127,7 @@ button, .btn, label.check, .tabs button { touch-action: manipulation; }
 .subs-table th:last-child { background:var(--card-subtle); }
 .subs-table tbody tr:hover td:last-child { background:var(--card-hover); }
 @media (max-width: 639px) {
-  /* 手机表格不横滑：藏支付与提醒、折算月均两列，其余四列 fit 屏宽，操作按钮换行 */
-  .subs-table { min-width:0; font-size:12.5px; }
-  .subs-table th, .subs-table td { padding:10px 8px; }
-  .subs-table th:nth-child(3), .subs-table td:nth-child(3),
-  .subs-table th:nth-child(5), .subs-table td:nth-child(5) { display:none; }
-  .subs-table th:nth-child(1) { width:32%; }
-  .subs-table th:nth-child(2) { width:26%; }
-  .subs-table th:nth-child(4) { width:18%; }
-  .subs-table th:nth-child(6) { width:24%; }
-  .subs-table .cell-name .avatar { width:28px; height:28px; }
-  .subs-table .cell-actions { flex-wrap:wrap; }
-  .subs-table .cell-actions .btn { padding:4px 8px; font-size:12px; }
+  .view-toggle { display:none; }
 }
 .list.table-mode { display:block; }
 .sort-clear { appearance:none; border:none; background:transparent; padding:2px 4px; color:var(--accent-text); font:inherit; font-weight:600; cursor:pointer; }

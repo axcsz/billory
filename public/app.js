@@ -486,8 +486,9 @@ function renderList() {
   }
   $("searchClear").hidden = !$("searchInput").value;
 
-  $("list").classList.toggle("table-mode", viewMode === "table");
-  if (viewMode === "table") {
+  const mode = effectiveViewMode();
+  $("list").classList.toggle("table-mode", mode === "table");
+  if (mode === "table") {
     $("list").innerHTML = list.length ? renderTable(list) : "";
     restoreFocus(focus);
     return;
@@ -961,6 +962,13 @@ $("sortNote").addEventListener("click", (e) => {
   if (!e.target.closest("[data-clear-category]")) return;
   categoryFilter = "";
   applyListChange();
+});
+// 手机只保留卡片，表格只在宽屏提供；存的偏好不丢，回到宽屏恢复。
+function effectiveViewMode() {
+  return innerWidth < 640 ? "card" : viewMode;
+}
+matchMedia("(max-width: 639px)").addEventListener("change", () => {
+  if (!$("appSection").hidden) renderList();
 });
 function syncViewToggle() {
   syncPressed(document.querySelectorAll("#viewToggle button"), (b) => b.dataset.viewMode === viewMode);
