@@ -139,7 +139,7 @@ function avatar(sub) {
   let hash = 0;
   for (const ch of sub.name) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
   const [bg, fg] = AVATAR_COLORS[hash % AVATAR_COLORS.length];
-  const initial = esc([...sub.name][0] || "?");
+  const initial = esc(sub.name.match(/[\p{L}\p{N}]/u)?.[0] || "?");
   const domain = iconDomainFor(sub);
   const img = `<img class="avatar-img" src="/api/icon?v=4&name=${encodeURIComponent(sub.name)}&domain=${encodeURIComponent(domain)}" alt="" width="46" height="46" loading="lazy" decoding="async">`;
   return `<div class="avatar" style="--avatar-bg:${bg};--avatar-fg:${fg}" aria-hidden="true"><span>${initial}</span>${img}</div>`;
@@ -395,7 +395,7 @@ function renderTable(list) {
       <td class="num">${!isBuyout(s) && s.monthly_cost ? `${esc(priceText(s.monthly_cost, s.currency))}<div class="cell-sub">/月</div>` : "—"}</td>
       <td><div class="cell-actions">${subActions(s)}</div></td>
     </tr>`).join("");
-  return `<div class="table-wrap"><table class="subs-table">
+  return `<div class="table-wrap"><table class="subs-table"><colgroup><col style="width:22%"><col style="width:15%"><col style="width:18%"><col style="width:11%"><col style="width:10%"><col style="width:24%"></colgroup>
     <thead><tr><th>名称与分类</th><th>状态与日期</th><th>支付与提醒</th><th class="num">周期原价</th><th class="num">折算月均</th><th class="num">操作</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
@@ -438,9 +438,9 @@ function renderList() {
           || "这里没有订阅。";
     const action = !subscriptions.length
       ? `<button class="btn primary" type="button" data-empty-action="add">添加订阅</button>`
-      : keyword
+      : keyword && filter === "all" && !categoryFilter
         ? `<button class="btn" type="button" data-empty-action="clear-search">清除搜索</button>`
-        : `<button class="btn" type="button" data-empty-action="show-all">看全部订阅</button>`;
+        : `<button class="btn" type="button" data-empty-action="show-all">恢复全部</button>`;
     $("emptyHint").innerHTML = `<p>${esc(msg)}</p>${action}`;
   }
   $("searchClear").hidden = !$("searchInput").value;
@@ -588,6 +588,7 @@ function renderCalendar() {
     const d = new Date(year, month + 1, cells.length % 7 ? (cells.length - startOffset - daysInMonth + 1) : 1);
     cells.push({ dateStr: localDateStr(d), day: d.getDate(), inMonth: false });
   }
+  $("calGrid").classList.toggle("is-empty-month", !monthItems.length);
   $("calGrid").innerHTML = cells.map((cell, i) => {
     const items = byDate.get(cell.dateStr) || [];
     const cls = [
@@ -708,6 +709,7 @@ document.querySelectorAll("[data-page]").forEach((b) => {
 });
 
 function showApp() {
+  document.body.classList.add("has-app");
   $("loadingHint").hidden = subscriptions.length > 0;
   $("authCard").hidden = true;
   $("appSection").hidden = false;
@@ -717,6 +719,7 @@ function showApp() {
 }
 
 function showAuth() {
+  document.body.classList.remove("has-app");
   // 会话过期时关闭弹窗并清空密码框。
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   for (const id of ["authPassword", "authPasswordConfirm", "sCurrentPassword", "sNewPassword", "sNewPasswordConfirm"]) {
@@ -885,7 +888,7 @@ $("emptyHint").addEventListener("click", (e) => {
   if (btn.dataset.emptyAction === "retry") loadSubscriptions();
   else if (btn.dataset.emptyAction === "add") openEdit();
   else if (btn.dataset.emptyAction === "clear-search") $("searchClear").click();
-  else { setFilter("all"); categoryFilter = ""; applyListChange(); }
+  else { $("searchInput").value = ""; setFilter("all"); categoryFilter = ""; applyListChange(); }
 });
 
 // 添加 / 编辑

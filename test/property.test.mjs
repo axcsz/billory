@@ -895,21 +895,21 @@ test("属性·添加表单名字分类一排、更多信息不折叠", async () 
   assert.ok(css.includes("#editDialog .dialog-actions.sticky"), "手机端取消/保存不吸底");
 });
 
-test("属性·改密码要确认新密码，手机端保存不吸底", async () => {
+test("属性·改密码要确认新密码，设置保存吸底", async () => {
   const { readFileSync } = await import("node:fs");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.ok(html.includes('id="sNewPasswordConfirm"'), "要有确认新密码框");
   const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.ok(app.includes('$("sNewPassword").value !== $("sNewPasswordConfirm").value'), "两次不一致不许改");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {\n    position:static"), "设置保存手机端不吸底");
+  assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {\n  position:sticky;"), "设置保存吸底常驻可见");
 });
 
 test("属性·表单框框统一 48 高、两列等宽对齐", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(css.includes("width:100%; height:48px"), "输入框统一 48 高");
-  assert.ok(css.includes(".name-category-row > label { flex:1;"), "名字分类等宽");
+  assert.ok(css.includes(".name-category-row { display:grid; grid-template-columns:1fr 1fr;"), "名字分类等宽");
   assert.ok(!css.includes("flex:1.5"), "不许名字分类不等宽");
 });
 
@@ -948,10 +948,10 @@ test("属性·时长选择最长 1 年、各币种汇总有才显示", async () 
   assert.ok(app.includes("pickerEl.hidden = allCurrencies.length < 2"), "单币种不显示币种下拉");
 });
 
-test("属性·电脑端内容收窄不拉满屏", async () => {
+test("属性·电脑端内容放宽但不拉满屏", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes("max-width: 1020px"), "桌面最宽 1020 (xiaobai 定放大一点)");
+  assert.ok(css.includes("max-width: 1120px"), "桌面最宽 1120 (验收第5条放宽留白)");
   assert.ok(!css.includes("max-width: 1160px") && !css.includes("max-width: 1220px"), "不再拉到 1160/1220");
 });
 
@@ -1018,4 +1018,40 @@ test("属性·月均容差只容多出来的天数", () => {
   assert.equal(periodMonths("2026-12-14", "2027-01-15"), 1);
   assert.ok(periodMonths("2026-01-01", "2026-01-29") < 1); // 28 天短周期按比例
   assert.ok(periodMonths("2026-03-01", "2026-03-29") < 1);
+});
+
+test("属性·桌面验收 8 条修复不回退", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  // 1 表格长名称截断、操作列吸右，不横向溢出截断按钮
+  assert.ok(css.includes("table-layout:fixed"), "表格固定布局按列宽分配");
+  assert.ok(css.includes(".subs-table .cell-title") && css.includes("text-overflow:ellipsis"), "长名称省略号截断");
+  assert.ok(css.includes("position:sticky; right:0"), "操作列吸右");
+  assert.ok(app.includes("<colgroup>"), "表格有列宽定义");
+  // 2 搜索框只留一个清除钮
+  assert.ok(css.includes("::-webkit-search-cancel-button"), "隐藏原生搜索清除钮");
+  // 3 抽屉成对等宽、取消有描边、复选框放大
+  assert.ok(css.includes(".name-category-row { display:grid; grid-template-columns:1fr 1fr;"), "名字分类等宽");
+  assert.ok(css.includes(".price-row { display:grid; grid-template-columns:1fr 1fr;"), "币种价格等宽");
+  assert.ok(html.includes('class="btn" type="button" id="editCancel"'), "取消按钮有描边");
+  assert.ok(css.includes("label.check input { width:20px; height:20px;"), "复选框放大");
+  // 4 设置保存吸底且文案与改密码区分
+  assert.ok(css.includes("#settingsDialog .dialog-actions.sticky {"), "设置保存吸底");
+  assert.ok(html.includes("保存通知设置"), "保存文案点明通知设置");
+  // 5 桌面顶栏不重复品牌、内容放宽、指示条内缩
+  assert.ok(css.includes("max-width: 1120px"), "桌面内容放宽到 1120");
+  assert.ok(css.includes("body.has-app .brand { display:none; }"), "桌面登录后顶栏不重复品牌");
+  assert.ok(css.includes("left:6px; top:50%;"), "侧栏指示条内缩");
+  // 6 卡片按钮统一、头像取首个有效字符
+  assert.ok(css.includes(".item-actions .btn { min-height:40px;"), "卡片按钮统一高度");
+  assert.ok(app.includes("\\p{L}\\p{N}"), "头像跳过括号等符号取首个有效字符");
+  // 7 筛选空状态恢复全部且重置搜索/筛选/分类
+  assert.ok(app.includes("恢复全部"), "筛选空状态有恢复全部");
+  assert.ok(app.includes('$("searchInput").value = ""; setFilter("all"); categoryFilter = "";'), "恢复全部联动重置");
+  // 8 日历箭头加大、空月降行高
+  assert.ok(css.includes(".cal-nav-btn { min-height:42px;"), "月份箭头加大");
+  assert.ok(css.includes(".cal-grid.is-empty-month .cal-cell { min-height:62px; }"), "空月降行高");
+  assert.ok(app.includes("is-empty-month"), "空月状态由渲染标记");
 });
