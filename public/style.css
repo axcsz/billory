@@ -1338,6 +1338,12 @@ input[type="date"]::-webkit-date-and-time-value {
   line-height:46px;
   text-align:left;
 }
+/* iOS 时间框自带外观会比旁边的下拉框高、值还居中，去掉后与下拉框同高左对齐 */
+input[type="time"] { -webkit-appearance:none; appearance:none; display:block; }
+input[type="time"]::-webkit-date-and-time-value {
+  line-height:46px;
+  text-align:left;
+}
 textarea { height:auto; padding:10px 12px; }
 .input-wrap { position:relative; display:flex; align-items:center; }
 .input-wrap input { padding-right:58px; }

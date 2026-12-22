@@ -931,6 +931,7 @@ test("属性·改密码要确认新密码，设置保存不悬浮、渠道时间
   const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
   assert.ok(!css.includes("#settingsDialog .dialog-actions.sticky"), "设置保存不悬浮");
   assert.ok(html.includes('class="notify-row"') && css.includes(".notify-row { display:grid; grid-template-columns:1fr 1fr;"), "通知渠道和通知时间一排");
+  assert.ok(css.includes('input[type="time"] { -webkit-appearance:none;'), "iOS 时间框与下拉框同高对齐");
 });
 
 test("属性·表单框框统一 48 高、两列等宽对齐", async () => {
