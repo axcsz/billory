@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      timezone: Asia/Hong_Kong
+      time: "02:30"
     # 新版本先放 7 天再提 PR，避开刚发布就被投毒的版本；安全更新不受冷却影响
     cooldown:
       default-days: 7
@@ -19,6 +21,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      timezone: Asia/Hong_Kong
+      time: "02:30"
     cooldown:
       default-days: 7
     groups:
